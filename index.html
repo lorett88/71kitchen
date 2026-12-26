@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.30';
+const APP_VER='2026-07-06.31';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -305,7 +305,7 @@ function refreshProductFields(){
     {k:'price_dinein',l:'Harga',type:'num'}
   ];
   CHANNELS.forEach(c=>{ if(c.base||c.sameAsBase)return; f.push({k:c.field,l:'Harga '+c.label,type:'num',hint:'kosongkan = ikut Harga dasar'}); });
-  f.push({k:'description',l:'Deskripsi (tampil di menu pelanggan)',type:'textarea'},{k:'image_url',l:'Gambar menu',type:'image'},{k:'self_show',l:'Tampil di pesan mandiri (HP tamu)',type:'bool'});
+  f.push({k:'description',l:'Deskripsi (tampil di menu pelanggan)',type:'textarea'},{k:'image_url',l:'Gambar menu',type:'image'},{k:'self_show',l:'Tampil di pesan mandiri (HP tamu)',type:'bool'},{k:'tag_kids',l:'Label KIDS (menu anak)',type:'bool',def:false},{k:'tag_popular',l:'Label Populer (bintang)',type:'bool',def:false},{k:'tag_chef',l:'Label Rekomendasi Chef (jempol)',type:'bool',def:false});
   f.push({k:'avg_cost',l:'HPP / harga beli (utk produk Jadi)',type:'num'},{k:'stock',l:'Stok (utk Jadi)',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'},{k:'available',l:'Tersedia',type:'bool'});
   if(typeof CFG!=='undefined'&&CFG.product) CFG.product.fields=f;
 }
@@ -550,7 +550,7 @@ async function editRow(cfg,id){
   const f=cfg.fields.map(fl=>{
     const v=row[fl.k];
     if(fl.type==='multiprod'){ const sel=Array.isArray(v)?v:[]; return field(fl.l,`<div id="f_${fl.k}" style="max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">${prodOpts.length?prodOpts.map(o=>`<label style="display:block;padding:3px 0;font-weight:400"><input type="checkbox" value="${o.id}" ${sel.includes(o.id)?'checked':''}> ${esc(o.name)}</label>`).join(''):'<span style="color:var(--muted)">Belum ada produk</span>'}</div>`); }
-    if(fl.type==='bool'){ return field(fl.l,`<select id="f_${fl.k}"><option value="true" ${v!==false?'selected':''}>Ya</option><option value="false" ${v===false?'selected':''}>Tidak</option></select>`); }
+    if(fl.type==='bool'){ return field(fl.l,`<select id="f_${fl.k}"><option value="true" ${(fl.def===false?v===true:v!==false)?'selected':''}>Ya</option><option value="false" ${(fl.def===false?v!==true:v===false)?'selected':''}>Tidak</option></select>`); }
     if(fl.type==='fk'){ const lab=fl.fkLabel||'name'; return field(fl.l,`<select id="f_${fl.k}"><option value="">—</option>${(fkOpts[fl.k]||[]).map(o=>`<option value="${o.id}" ${v===o.id?'selected':''}>${esc(o[lab])}</option>`).join('')}</select>`); }
     if(fl.type==='select'){ return field(fl.l,`<select id="f_${fl.k}">${fl.opts.map(o=>{const ov=Array.isArray(o)?o[0]:o, ol=Array.isArray(o)?o[1]:(o||'—'); return `<option ${String(v||'')===ov?'selected':''} value="${ov}">${ol}</option>`;}).join('')}</select>`); }
     if(fl.type==='textarea'){ return field(fl.l,`<textarea id="f_${fl.k}" rows="3" maxlength="300" style="width:100%;resize:vertical;font-family:inherit">${v==null?'':esc(v)}</textarea>`); }
@@ -572,7 +572,7 @@ async function editRow(cfg,id){
   if(cfg.table==='promos')promoSum();
 }
 const SECMAP={
- products:{code:'Identitas',name:'Identitas',category:'Identitas',type:'Identitas',kitchen:'Identitas',price_dinein:'Harga jual per channel',price_gofood:'Harga jual per channel',price_grabfood:'Harga jual per channel',price_shopeefood:'Harga jual per channel',description:'Tampilan menu pelanggan',image_url:'Tampilan menu pelanggan',self_show:'Tampilan menu pelanggan',avg_cost:'Biaya & stok',stock:'Biaya & stok',min_stock:'Biaya & stok',available:'Status'},
+ products:{code:'Identitas',name:'Identitas',category:'Identitas',type:'Identitas',kitchen:'Identitas',price_dinein:'Harga jual per channel',price_gofood:'Harga jual per channel',price_grabfood:'Harga jual per channel',price_shopeefood:'Harga jual per channel',description:'Tampilan menu pelanggan',image_url:'Tampilan menu pelanggan',self_show:'Tampilan menu pelanggan',tag_kids:'Tampilan menu pelanggan',tag_popular:'Tampilan menu pelanggan',tag_chef:'Tampilan menu pelanggan',avg_cost:'Biaya & stok',stock:'Biaya & stok',min_stock:'Biaya & stok',available:'Status'},
  raw_materials:{code:'Identitas',name:'Identitas',category:'Identitas',kelompok:'Identitas',unit_buy:'Satuan & konversi',unit_use:'Satuan & konversi',conversion:'Satuan & konversi',avg_cost:'Harga',stock:'Stok',min_stock:'Stok'},
  seasonings:{code:'Identitas',name:'Identitas',kelompok:'Identitas',note:'Identitas',unit:'Satuan',avg_cost:'Harga',stock:'Stok',min_stock:'Stok'},
  members:{phone:'Identitas',name:'Identitas',tier_id:'Identitas',points:'Poin'}};
@@ -1469,13 +1469,16 @@ async function posSelectOrder(id){
 }
 function renderPosCats(){ document.getElementById('pos-cats').innerHTML=POS.cats.map(ct=>
   `<button class="pcat ${POS.cat===ct?'on':''}" onclick="POS.cat=this.dataset.c;renderPosCats();renderPosGrid()" data-c="${esc(ct)}">${ct==='all'?'Semua':esc(ct)}</button>`).join(''); }
+const SVG_STAR='<svg viewBox="0 0 24 24" width="14" height="14" style="color:#b7791f"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z"/></svg>';
+const SVG_THUMB='<svg viewBox="0 0 24 24" width="14" height="14" style="color:#b0402f"><path fill="currentColor" d="M2 10h4v11H2zM8 10l4-8c1.7 0 3 1.3 3 3v3h5.2c1.2 0 2.1 1.1 1.9 2.3l-1.3 8c-.2 1-1 1.7-2 1.7H8z"/></svg>';
+function posTags(p){ const a=[]; if(p.tag_kids)a.push('<b title="Menu anak" style="font-size:10px;color:#2a78c4;letter-spacing:.02em">KIDS</b>'); if(p.tag_popular)a.push('<span title="Populer" style="display:inline-flex">'+SVG_STAR+'</span>'); if(p.tag_chef)a.push('<span title="Rekomendasi Chef" style="display:inline-flex">'+SVG_THUMB+'</span>'); return a.length?`<div style="position:absolute;top:6px;right:6px;display:flex;gap:4px;align-items:center">${a.join('')}</div>`:''; }
 function renderPosGrid(){
   const g=document.getElementById('pos-grid'); if(!g)return;
   const st=posCurType();
   const list=POS.products.filter(p=>(POS.cat==='all'||p.category===POS.cat)&&prodAvailOn(p,st));
   g.innerHTML=list.map(p=>{const avail=p.available!==false;
-    return `<button ${avail?'':'disabled'} onclick="posAdd('${p.id}')" style="text-align:left;padding:10px;border:1px solid var(--line);border-radius:10px;background:${avail?'#fff':'#f4f4f2'};opacity:${avail?1:.55};cursor:${avail?'pointer':'not-allowed'}">
-      <div style="font-weight:600;font-size:13px">${esc(p.name)}</div><div style="color:var(--muted);font-size:12px;margin-top:2px">${rp(prodPrice(p,st))}${prodPriceMissing(p,st)?'<span style="color:#9a5b1e"> *</span>':''}${avail?'':' · habis'}</div></button>`;
+    return `<button ${avail?'':'disabled'} onclick="posAdd('${p.id}')" style="position:relative;text-align:left;padding:10px;border:1px solid var(--line);border-radius:10px;background:${avail?'#fff':'#f4f4f2'};opacity:${avail?1:.55};cursor:${avail?'pointer':'not-allowed'}">
+      ${posTags(p)}<div style="font-weight:600;font-size:13px${(p.tag_kids||p.tag_popular||p.tag_chef)?';padding-right:'+((p.tag_kids?30:0)+((p.tag_popular?1:0)+(p.tag_chef?1:0))*18)+'px':''}">${esc(p.name)}</div><div style="color:var(--muted);font-size:12px;margin-top:2px">${rp(prodPrice(p,st))}${prodPriceMissing(p,st)?'<span style="color:#9a5b1e"> *</span>':''}${avail?'':' · habis'}</div></button>`;
   }).join('')||'<div class="empty" style="grid-column:1/-1">Tidak ada produk di kategori ini.</div>';
 }
 function posAdd(pid){

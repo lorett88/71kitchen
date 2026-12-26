@@ -25,6 +25,8 @@ h1{font-size:18px;margin:0}.sub{color:var(--muted);font-size:13px;margin-top:2px
 .thumb{width:76px;height:76px;border-radius:12px;object-fit:cover;background:#ece9e0;flex:none}
 .im{flex:1;min-width:0}.nm{font-weight:600}.ds{color:var(--muted);font-size:13px;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pr{margin-top:4px;font-weight:600}
+.ia{display:inline-flex;gap:4px;margin-left:6px;vertical-align:-2px;align-items:center}.ia svg{width:15px;height:15px}.kt{font-weight:800;font-size:11px;letter-spacing:.02em;color:#2a78c4}
+.chip svg{width:14px;height:14px;vertical-align:-2px;margin-right:3px}
 .btn{background:var(--teal);color:#fff;border:1px solid var(--teal);border-radius:10px;padding:10px 16px;font-weight:600}
 .btn.sec{background:#fff;color:var(--teal)}.btn.red{background:#fff;color:var(--bad);border-color:var(--bad)}
 .btn[disabled]{opacity:.5}
@@ -55,7 +57,7 @@ const KEY_='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI
 <script>
 /* Kunci "anon" di atas SENGAJA publik dan hanya boleh memanggil 6 fungsi terbatas (lihat rilis4_pesan_mandiri.sql). */
 const qs=new URLSearchParams(location.search);
-let sb, MENU={outlet:'',items:[]}, S={token:null,table:qs.get('meja')||'',name:'',tab:'menu',cat:'Semua',q:'',cart:{},recap:false,status:null,err:'',busy:false,callMsg:'',sent:''};
+let sb, MENU={outlet:'',items:[]}, S={token:null,table:qs.get('meja')||'',name:'',tab:'menu',cat:'Semua',tag:'',q:'',cart:{},recap:false,status:null,err:'',busy:false,callMsg:'',sent:''};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rp=n=>'Rp '+Math.round(Number(n)||0).toLocaleString('id-ID');
@@ -113,6 +115,9 @@ async function callStaff(kind){
   S.callMsg=r.error?clean(r.error):(r.data&&r.data.dup?'Permintaan Anda sudah diterima, mohon tunggu sebentar.':(kind==='waitress'?'Waitress dipanggil. Mohon tunggu sebentar.':'Permintaan bersihkan meja terkirim.'));
   render(true); setTimeout(()=>{S.callMsg='';render(true);},6000);
 }
+const ICO_STAR='<svg viewBox="0 0 24 24" style="color:#b7791f" aria-label="Populer"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z"/></svg>';
+const ICO_THUMB='<svg viewBox="0 0 24 24" style="color:#b0402f" aria-label="Rekomendasi Chef"><path fill="currentColor" d="M2 10h4v11H2zM8 10l4-8c1.7 0 3 1.3 3 3v3h5.2c1.2 0 2.1 1.1 1.9 2.3l-1.3 8c-.2 1-1 1.7-2 1.7H8z"/></svg>';
+function tagIcons(i){ const a=[]; if(i.kids)a.push('<span class="kt" title="Menu anak">KIDS</span>'); if(i.popular)a.push(ICO_STAR); if(i.chef)a.push(ICO_THUMB); return a.length?`<span class="ia">${a.join('')}</span>`:''; }
 function isDrink(it){ return !!(it&&it.drink); }
 
 function render(keep){
@@ -137,9 +142,11 @@ function render(keep){
 function viewMenu(){
   const cats=['Semua',...Array.from(new Set(MENU.items.map(i=>i.category).filter(Boolean)))];
   const q=S.q.toLowerCase();
-  const list=MENU.items.filter(i=>(S.cat==='Semua'||i.category===S.cat)&&(!q||String(i.name).toLowerCase().includes(q)));
+  const list=MENU.items.filter(i=>(S.cat==='Semua'||i.category===S.cat)&&(!S.tag||i[S.tag])&&(!q||String(i.name).toLowerCase().includes(q)));
+  const hasTag=MENU.items.some(i=>i.kids||i.popular||i.chef);
   let h=`<input id="in_q" placeholder="Cari menu..." value="${esc(S.q)}" oninput="S.q=this.value;renderList()" aria-label="Cari menu" style="margin:6px 0">
-    <div class="chips">${cats.map(c=>`<button class="chip ${S.cat===c?'on':''}" onclick="S.cat=this.dataset.c;render()" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+    <div class="chips">${cats.map(c=>`<button class="chip ${S.cat===c?'on':''}" onclick="S.cat=this.dataset.c;render()" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    ${hasTag?`<div class="chips" style="padding-top:0"><button class="chip ${!S.tag?'on':''}" onclick="S.tag='';render()">Semua label</button><button class="chip ${S.tag==='kids'?'on':''}" onclick="S.tag='kids';render()"><span class="kt">KIDS</span></button><button class="chip ${S.tag==='popular'?'on':''}" onclick="S.tag='popular';render()">${ICO_STAR}Populer</button><button class="chip ${S.tag==='chef'?'on':''}" onclick="S.tag='chef';render()">${ICO_THUMB}Rekomendasi</button></div>`:''}`;
   if(S.err)h+=`<div class="msg err">${esc(S.err)}</div>`;
   return h+`<div id="mlist">${menuRows(list)}</div>`;
 }
@@ -147,12 +154,12 @@ function menuRows(list){
   if(!list.length)return '<div class="m" style="padding:20px 0;text-align:center">Menu tidak ditemukan.</div>';
   return list.map(i=>{const c=S.cart[i.id];
     return `<div class="item">${i.image_url?`<img class="thumb" loading="lazy" src="${esc(i.image_url)}" alt="${esc(i.name)}">`:''}
-      <div class="im"><div class="nm">${esc(i.name)}</div>${i.description?`<div class="ds">${esc(i.description)}</div>`:''}<div class="pr">${rp(i.price)}</div>
+      <div class="im"><div class="nm">${esc(i.name)}${tagIcons(i)}</div>${i.description?`<div class="ds">${esc(i.description)}</div>`:''}<div class="pr">${rp(i.price)}</div>
       ${c?`<div class="step"><button onclick="setQty('${i.id}',-1)" aria-label="Kurang">−</button><b>${c.qty}</b><button onclick="setQty('${i.id}',1)" aria-label="Tambah">+</button></div>
         <div class="note"><input maxlength="80" placeholder="Catatan (mis. tidak pedas)" value="${esc(c.note)}" oninput="setNote('${i.id}',this.value)" aria-label="Catatan untuk ${esc(i.name)}"></div>`
       :`<button class="btn" style="margin-top:6px;padding:8px 16px" onclick="setQty('${i.id}',1)">+ Tambah</button>`}</div></div>`;}).join('');
 }
-function renderList(){ const q=S.q.toLowerCase(); const list=MENU.items.filter(i=>(S.cat==='Semua'||i.category===S.cat)&&(!q||String(i.name).toLowerCase().includes(q))); const el=$('mlist'); if(el)el.innerHTML=menuRows(list); }
+function renderList(){ const q=S.q.toLowerCase(); const list=MENU.items.filter(i=>(S.cat==='Semua'||i.category===S.cat)&&(!S.tag||i[S.tag])&&(!q||String(i.name).toLowerCase().includes(q))); const el=$('mlist'); if(el)el.innerHTML=menuRows(list); }
 function viewRecap(){
   const lines=cartLines(); const grp=[['Makanan',lines.filter(x=>!isDrink(x.it))],['Minuman',lines.filter(x=>isDrink(x.it))]];
   let h=`<h1 style="margin:10px 0 2px">Rekap pesanan</h1><div class="m">Periksa dulu sebelum dikirim ke kasir.</div>`;
