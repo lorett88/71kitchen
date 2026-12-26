@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.28';
+const APP_VER='2026-07-06.29';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -1240,7 +1240,36 @@ function selfBanner(){
 }
 setInterval(selfPoll,6000);
 const selfLink=t=>{ const base=location.href.split('#')[0].split('?')[0].replace(/[^/]*$/,''); return base+'menu.html?meja='+encodeURIComponent(t); };
-function viewMeja(){ renderMeja(); selfPoll(); }
+const SELFCAT={cats:null,draft:null,msg:''};
+async function selfCatLoad(){
+  const {data}=await sb.from('products').select('category,price_dinein,available').eq('active',true);
+  const m={}; (data||[]).forEach(r=>{ const c=r.category||'(tanpa kategori)'; (m[c]=m[c]||{n:0,ok:0}).n++; if(r.available!==false&&Number(r.price_dinein)>0)m[c].ok++; });
+  SELFCAT.cats=Object.keys(m).sort().map(k=>({name:k===('(tanpa kategori)')?'':k,label:k,n:m[k].n,ok:m[k].ok}));
+  renderMeja();
+}
+function selfCatShown(){ const v=(SETTINGS.self_cats||{}).show; return Array.isArray(v)?v:null; }
+function selfCatPanel(){
+  if(!['owner','manager'].includes(ME.role))return '';
+  if(!SELFCAT.cats)return '<div class="panel" style="padding:14px;margin-bottom:12px"><div class="empty">Memuat kategori...</div></div>';
+  const saved=selfCatShown(); const cur=SELFCAT.draft||(saved?new Set(saved):new Set(SELFCAT.cats.map(c=>c.name)));
+  const on=SELFCAT.cats.filter(c=>cur.has(c.name)).reduce((a,c)=>a+c.ok,0);
+  return `<div class="panel" style="padding:14px;margin-bottom:12px"><h3 style="margin-bottom:4px">Kategori yang tampil di HP tamu</h3>
+   <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px">Centang kategori yang boleh dipesan tamu. Menu yang tidak tersedia atau tanpa Harga Dine In otomatis tidak tampil. ${saved?'':'<b>Belum diatur: saat ini SEMUA kategori tampil.</b> '}Kategori baru yang dibuat kemudian tidak tampil sampai dicentang.</p>
+   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px">${SELFCAT.cats.map((c,i)=>`<label style="display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-weight:400;margin:0;background:${cur.has(c.name)?'#f0f7f4':'#fff'}"><input type="checkbox" ${cur.has(c.name)?'checked':''} onchange="selfCatToggle(${i},this.checked)"><span style="flex:1">${esc(c.label)}</span><span style="color:var(--muted);font-size:12px">${c.ok} menu</span></label>`).join('')}</div>
+   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><button class="btn sm" onclick="selfCatSave()">Simpan</button><button class="btn sec sm" onclick="selfCatAll(true)">Centang semua</button><button class="btn sec sm" onclick="selfCatAll(false)">Kosongkan</button><span style="font-size:12.5px;color:var(--muted)">Tampil ke tamu: <b>${on}</b> menu${SELFCAT.draft?' · <span style="color:#9a5b1e">belum disimpan</span>':''}</span></div>
+   ${SELFCAT.msg?`<div class="msg ${SELFCAT.msg.startsWith('Gagal')?'err':'ok'}" style="display:block;margin-top:8px">${esc(SELFCAT.msg)}</div>`:''}</div>`;
+}
+function selfCatDraft(){ if(!SELFCAT.draft){ const saved=selfCatShown(); SELFCAT.draft=saved?new Set(saved):new Set(SELFCAT.cats.map(c=>c.name)); } return SELFCAT.draft; }
+function selfCatToggle(i,on){ const d=selfCatDraft(), n=SELFCAT.cats[i].name; if(on)d.add(n); else d.delete(n); SELFCAT.msg=''; renderMeja(); }
+function selfCatAll(on){ const d=selfCatDraft(); d.clear(); if(on)SELFCAT.cats.forEach(c=>d.add(c.name)); SELFCAT.msg=''; renderMeja(); }
+async function selfCatSave(){
+  const d=selfCatDraft(); const show=[...d];
+  if(!show.length&&!confirm('Tidak ada kategori yang dicentang: HP tamu tidak akan menampilkan menu sama sekali. Lanjutkan?'))return;
+  const {error}=await sb.from('settings').upsert([{key:'self_cats',value:{show}}],{onConflict:'key'});
+  if(error){ SELFCAT.msg='Gagal: '+error.message; renderMeja(); return; }
+  await loadSettings(); SELFCAT.draft=null; SELFCAT.msg='Tersimpan. Berlaku langsung di HP tamu.'; renderMeja();
+}
+function viewMeja(){ SELFCAT.cats=null; SELFCAT.draft=null; SELFCAT.msg=''; renderMeja(); selfPoll(); if(['owner','manager'].includes(ME.role))selfCatLoad(); }
 function renderMeja(){
   const c=document.getElementById('content'); if(!c)return;
   const list=((SETTINGS.tables||{}).list||[]); const act=new Map(SELF.sessions.map(x=>[String(x.table_no).toLowerCase(),x]));
@@ -1257,6 +1286,7 @@ function renderMeja(){
       <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" onclick="selfAccept('${o.id}')">Terima & kirim ke dapur</button><button class="btn danger" onclick="selfReject('${o.id}')">Tolak</button></div></div>`; }).join(''):'<div class="empty">Tidak ada pesanan yang menunggu.</div>';
   h+='</div>';
   if(SELF.calls.length){ h+=`<div class="panel" style="padding:14px;margin-bottom:12px"><h3 style="margin-bottom:8px">Panggilan meja</h3>`+SELF.calls.map(x=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span><b>Meja ${esc(x.table_no)}</b> — ${x.kind==='clean'?'minta dibersihkan':'memanggil waitress'} <span style="color:var(--muted);font-size:12px">${ago(x.created_at)}</span></span><button class="btn sec sm" onclick="selfHandle('${x.id}')">Sudah ditangani</button></div>`).join('')+'</div>'; }
+  h+=selfCatPanel();
   h+=`<div class="panel" style="padding:14px"><h3 style="margin-bottom:4px">Daftar meja</h3><p style="margin:0 0 10px;color:var(--muted);font-size:12.5px">Aktifkan pesan mandiri saat tamu duduk. QR di meja tidak berubah. Sesi berakhir otomatis saat pesanan dibayar.${list.length?'':' Isi daftar meja di Pengaturan.'}</p>
    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">`+all.map(t=>{ const a=act.get(String(t).toLowerCase()), cl=callsBy(t);
      return `<div style="border:1px solid ${a?'var(--teal)':'var(--line)'};border-radius:10px;padding:10px;background:${a?'#f0f7f4':'#fff'}"><div style="display:flex;justify-content:space-between"><b>Meja ${esc(t)}</b>${cl.length?`<span class="pill warn" style="font-size:10px">${cl.length} panggilan</span>`:''}</div>
