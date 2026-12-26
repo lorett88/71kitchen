@@ -104,6 +104,7 @@ if(!window.XLSX){document.write('<scr'+'ipt src="https://cdn.jsdelivr.net/npm/xl
   .modal-x{position:absolute;top:8px;right:10px;border:none;background:transparent;font-size:20px;line-height:1;color:#9aa3a0;cursor:pointer;padding:6px;border-radius:8px}
   .modal-x:hover{background:#f0f0ee;color:var(--ink)}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  #pos-order{overflow:visible}
   .fsec{padding:12px 0;border-top:1px solid var(--line)} .fsec:first-of-type{border-top:none;padding-top:0}
   .fh{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--teal);font-weight:600;margin:0 0 8px}
   .fhelp{font-size:12px;color:var(--muted);margin-top:4px}
@@ -214,7 +215,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.24';
+const APP_VER='2026-07-06.26';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -303,6 +304,7 @@ const MENU=[
   {id:'seasoning',label:'Bumbu',roles:['owner','manager','admin']},
   {id:'hpp',label:'HPP Menu',roles:['owner','manager']},
   {id:'import',label:'Data Excel',roles:['owner']},
+  {id:'customer',label:'Pelanggan',roles:['owner','manager','admin']},
   {id:'member',label:'Member',roles:['owner','manager']},
   {id:'supplier',label:'Supplier',roles:['owner','manager','admin']},
   {id:'promo',label:'Promo',roles:['owner','manager']},
@@ -330,7 +332,7 @@ const NAV=[
   {id:'g_master',label:'Master Item',tabs:['product','raw','seasoning','hpp','supplier']},
   {id:'g_stok',label:'Stok',tabs:['stock','opname']},
   {id:'g_keu',label:'Keuangan',tabs:['purchase','expense','income','cash','report']},
-  {id:'g_cust',label:'Pelanggan & Promo',tabs:['member','tier','promo']},
+  {id:'g_cust',label:'Pelanggan & Promo',tabs:['customer','member','tier','promo']},
   {id:'g_sys',label:'Sistem',tabs:['settings','printer','backup','import','log','ownerreq','expcat']},
 ];
 const okMenu=id=>{const m=MENU.find(x=>x.id===id);return !!(m&&m.roles&&m.roles.includes(ME.role));};
@@ -360,6 +362,7 @@ function renderTabs(id){
 let CUR_PAGE='dashboard';
 function go(id){
   CUR_PAGE=id;
+  setTimeout(wakeCheck,400);
   if(POLL){clearInterval(POLL);POLL=null;}
   const _g=groupOf(id); document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',!!_g&&a.dataset.id===_g.id)); renderTabs(id);
   const item=MENU.find(m=>m.id===id)||{label:id};
@@ -367,7 +370,7 @@ function go(id){
   const c=document.getElementById('content');
   if(item.soon){ c.innerHTML=`<div class="soon-box"><div class="big">${item.label}</div>Modul ini dibangun di iterasi berikutnya (Tahap 1 stage 2-3 & Tahap 2).</div>`; return; }
   ({dashboard:viewDashboard,pos:viewPOS,product:()=>crud(CFG.product),raw:()=>crud(CFG.raw),
-    seasoning:()=>crud(CFG.seasoning),member:()=>crud(CFG.member),supplier:()=>crud(CFG.supplier),promo:()=>crud(CFG.promo),tier:()=>crud(CFG.tier),import:viewDataExcel,hpp:viewHpp,stock:viewStock,settings:viewSettings,printer:viewPrinter,
+    seasoning:()=>crud(CFG.seasoning),customer:()=>crud(CFG.customer),member:()=>crud(CFG.member),supplier:()=>crud(CFG.supplier),promo:()=>crud(CFG.promo),tier:()=>crud(CFG.tier),import:viewDataExcel,hpp:viewHpp,stock:viewStock,settings:viewSettings,printer:viewPrinter,
     purchase:viewPurchase,expense:viewExpense,income:viewIncome,opname:viewOpname,cash:viewCash,kitchen:viewKitchen,booking:viewBooking,report:viewReport,backup:viewBackup,shift:viewShift,history:viewHistory,ownerreq:viewOwnerReq,expcat:viewExpCat,log:viewLog}[id]||(()=>c.innerHTML=''))();
 }
 
@@ -417,6 +420,9 @@ const CFG={
   tier:{table:'membership_tiers',title:'Tier Membership',
     fields:[{k:'name',l:'Nama',req:true},{k:'discount_pct',l:'Diskon (%)',type:'num'},{k:'note',l:'Catatan'}],
     cols:[{k:'name',l:'Nama'},{k:'discount_pct',l:'Diskon %',num:true},{k:'note',l:'Catatan'}]},
+  customer:{table:'customers',title:'Pelanggan',archive:true,
+    fields:[{k:'name',l:'Nama',req:true},{k:'phone',l:'No HP / WhatsApp'},{k:'address',l:'Alamat'},{k:'note',l:'Catatan (mis. langganan DO, patokan alamat)'}],
+    cols:[{k:'name',l:'Nama'},{k:'phone',l:'No HP'},{k:'address',l:'Alamat'},{k:'note',l:'Catatan'}]},
   member:{table:'members',title:'Member',select:'*, tier:membership_tiers(name)',
     fields:[{k:'phone',l:'No HP',req:true},{k:'name',l:'Nama'},
       {k:'tier_id',l:'Tier',type:'fk',fkTable:'membership_tiers',fkLabel:'name'},
@@ -444,7 +450,7 @@ async function crud(cfg){
   c.innerHTML=`<div class="pagehead"><h2>${cfg.title}</h2>
     <button class="btn" onclick="editRow(CFG.${keyOf(cfg)},null)">+ Tambah</button></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:${legend.length?'6px':'12px'}">
-      <input id="cr_q" placeholder="Cari nama / kode..." style="flex:1;min-width:140px" oninput="CRUD.q=this.value;renderCrud()">
+      <input id="cr_q" placeholder="Cari nama / kode / no HP..." style="flex:1;min-width:140px" oninput="CRUD.q=this.value;renderCrud()">
       ${hasKel?`<select style="width:auto" onchange="CRUD.kel=this.value;renderCrud()"><option value="all">Semua kelompok</option><option>Makanan</option><option>Minuman</option><option>Umum</option></select>`:''}
       ${hasCat?`<select id="cr_cat" style="width:auto" onchange="CRUD.cat=this.value;renderCrud()"><option value="all">Semua kategori</option></select>`:''}
       ${cfg.archive?`<select style="width:auto" onchange="CRUD.st=this.value;renderCrud()"><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="all">Semua</option></select>`:''}
@@ -463,7 +469,7 @@ function renderCrud(){
   const cfg=CRUD.cfg, tbl=document.getElementById('tbl'); if(!cfg||!tbl)return;
   const q=CRUD.q.trim().toLowerCase();
   const data=CRUD.data.filter(r=>{
-    if(q && !(String(r.name||'').toLowerCase().includes(q)||String(r.code||'').toLowerCase().includes(q)))return false;
+    if(q && !(String(r.name||'').toLowerCase().includes(q)||String(r.code||'').toLowerCase().includes(q)||String(r.phone||'').includes(q)||String(r.address||'').toLowerCase().includes(q)))return false;
     if(CRUD.cat!=='all' && r.category!==CRUD.cat)return false;
     if(CRUD.kel!=='all' && r.kelompok!==CRUD.kel)return false;
     if(cfg.archive){ if(CRUD.st==='active'&&r.active===false)return false; if(CRUD.st==='inactive'&&r.active!==false)return false; }
@@ -585,11 +591,12 @@ async function saveRow(cfg,id){
     if(fl.req && (v==null||v==='')){ msg('m-msg','"'+fl.l+'" wajib diisi.','err'); return; }
     rec[fl.k]=v;
   }
+  if(cfg.table==='customers'&&rec.phone){ rec.phone=String(rec.phone).replace(/[^0-9+]/g,'')||null; }
   if(cfg.table==='promos'){ if(rec.scope==='product'&&!(rec.product_ids||[]).length){ msg('m-msg','Pilih minimal 1 menu, atau ubah "Berlaku untuk" menjadi Semua menu.','err'); return; } if(!(Number(rec.value)>0)){ msg('m-msg','Isi nilai potongan.','err'); return; } if(rec.calc==='percent'&&Number(rec.value)>100){ msg('m-msg','Persen tidak boleh lebih dari 100.','err'); return; } }
   msg('m-msg','Menyimpan...','');
   const q = id ? sb.from(cfg.table).update(rec).eq('id',id) : sb.from(cfg.table).insert(rec);
   const {error}=await q;
-  if(error){ msg('m-msg','Gagal: '+error.message,'err'); return; }
+  if(error){ msg('m-msg',error.code==='23505'?'Nomor HP ini sudah terdaftar atas pelanggan lain.':'Gagal: '+error.message,'err'); return; }
   closeModal(); crud(cfg);
 }
 async function delRow(table,id,name){
@@ -1150,15 +1157,45 @@ function posSetType(t){
   } else POS.draftType=t;
   renderPosTypes(); renderPosGrid(); renderPosOrder(); if(POS.orderId)renderPosOpen();
 }
+/* ---- Jaga layar: layar tidak mati selama ada pesanan terbuka (atau di halaman Dapur) ---- */
+let WL=null, WLWant=false;
+const wakeOff=()=>{ try{return localStorage.getItem('wake_off')==='1';}catch(e){return false;} };
+function wakeBadge(){
+  const el=document.getElementById('wake-b'); if(!el)return;
+  if(!('wakeLock' in navigator)){ el.innerHTML='<span style="color:#9a5b1e">Perangkat ini tidak bisa menjaga layar otomatis — atur "auto-lock / layar mati" ke Tidak pernah di pengaturan HP/tablet.</span>'; return; }
+  const on=!wakeOff();
+  el.innerHTML=(WL?'<span style="color:var(--teal)">● Layar tetap menyala</span>':(WLWant&&on?'<span style="color:var(--muted)">Layar siaga menunggu...</span>':'<span style="color:var(--muted)">Layar siaga: aktif otomatis saat ada pesanan terbuka</span>'))+
+    ` · <a href="#" onclick="wakeToggle();return false" style="color:var(--teal)">${on?'matikan':'nyalakan'}</a>`;
+}
+function wakeToggle(){ try{ localStorage.setItem('wake_off',wakeOff()?'0':'1'); }catch(e){} wakeSet(WLWant); }
+async function wakeSet(want){
+  WLWant=!!want; const need=WLWant&&!wakeOff();
+  if('wakeLock' in navigator){
+    try{
+      if(need&&!WL&&document.visibilityState==='visible'){ const l=await navigator.wakeLock.request('screen'); WL=l; l.addEventListener('release',()=>{ if(WL===l){WL=null;wakeBadge();} }); }
+      else if(!need&&WL){ const l=WL; WL=null; await l.release(); }
+    }catch(e){ WL=null; }
+  }
+  wakeBadge();
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&WLWant)wakeSet(true); });
+async function wakeCheck(){
+  if(typeof ME==='undefined'||!ME||document.visibilityState!=='visible')return;
+  let n=0; try{ const r=await sb.from('orders').select('id',{count:'exact',head:true}).eq('status','open'); n=r.count!=null?r.count:(r.data||[]).length; }catch(e){}
+  wakeSet(n>0||CUR_PAGE==='kitchen');
+}
+setInterval(wakeCheck,45000);
 async function renderPosOpen(){
   const {data}=await sb.from('orders').select('id,table_no,customer_name,sales_type,created_at').eq('status','open').order('created_at');
   let h='';
+  wakeSet((data||[]).length>0);
   if(SHIFT) h+=`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">Shift terbuka · modal ${rp(SHIFT.opening_float)} · <a href="#" onclick="go('shift');return false" style="color:var(--teal)">kelola</a></div>`;
   else h+=`<div style="background:#fcefe2;color:#9a5b1e;padding:8px 12px;border-radius:8px;margin-bottom:10px">Belum buka shift — <a href="#" onclick="go('shift');return false" style="color:#9a5b1e;font-weight:600">Buka Shift</a> dulu sebelum transaksi.</div>`;
+  h+='<div id="wake-b" style="font-size:12px;margin:-2px 0 8px"></div>';
   h+=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px"><button class="btn" onclick="posNewOrder()">+ Pesanan Baru</button>`;
   (data||[]).forEach(o=>{const lbl=o.table_no?('Meja '+o.table_no):(o.customer_name||'Tanpa nama');
     h+=`<button class="btn ${POS.orderId===o.id?'':'sec'} sm" onclick="posSelectOrder('${o.id}')">${esc(lbl)} · ${posTypeLabel(o.sales_type)}</button>`;});
-  document.getElementById('pos-open').innerHTML=h+'</div>';
+  document.getElementById('pos-open').innerHTML=h+'</div>'; wakeBadge();
 }
 async function posNewOrder(){
   await posFlush();
@@ -1290,6 +1327,60 @@ function computeTotals(opts){
     service,pb1,delivery_fee:Math.round(delivery_fee),rounding,total:Math.round(total),sales_type:st};
 }
 const POSNOTE_QUICK=['Tidak pedas','Pedas','Tanpa bawang','Dipisah','Tanpa es'];
+/* ---- Daftar pelanggan: saran otomatis saat mengetik nama / no HP ---- */
+let CUSTT=null; POS.custHits=[];
+function posCustType(v){ clearTimeout(CUSTT); CUSTT=setTimeout(()=>posCustSearch(v),180); }
+async function posCustSearch(raw){
+  const dd=document.getElementById('pc_dd'); if(!dd)return;
+  const q=String(raw||'').replace(/[,()%*\\]/g,' ').trim();
+  if(!q){ dd.style.display='none'; return; }
+  const [rc,rm]=await Promise.all([
+    sb.from('customers').select('id,name,phone,address').eq('active',true).or(`name.ilike.${q}*,name.ilike.* ${q}*,phone.ilike.*${q}*`).order('name').limit(8),
+    sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,name)').or(`name.ilike.${q}*,name.ilike.* ${q}*,phone.ilike.*${q}*`).order('name').limit(5)]);
+  if((document.getElementById('pc_name')||{}).value!==raw) return; // ketikan sudah berubah
+  const mem=rm.data||[], byPhone={}; mem.forEach(m=>{ if(m.phone)byPhone[m.phone]=m; });
+  const hits=(rc.data||[]).map(c=>({kind:'c',id:c.id,name:c.name,phone:c.phone,address:c.address,member:c.phone?byPhone[c.phone]||null:null}));
+  const have=new Set(hits.map(h=>h.phone).filter(Boolean));
+  mem.forEach(m=>{ if(!have.has(m.phone)) hits.push({kind:'m',id:m.id,name:m.name,phone:m.phone,member:m}); });
+  POS.custHits=hits;
+  const exact=hits.some(h=>String(h.name||'').toLowerCase()===q.toLowerCase());
+  dd.innerHTML=hits.map((h,i)=>`<div onmousedown="posCustPick(${i});return false" style="padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer"><div style="font-weight:600;font-size:14px">${esc(h.name||'(tanpa nama)')}${(h.member||h.kind==='m')?' <span class="pill" style="font-size:10px">Member</span>':''}</div><div style="font-size:12px;color:var(--muted)">${esc([h.phone,h.address].filter(Boolean).join(' · ')||'—')}</div></div>`).join('')+
+    (exact?'':`<div onmousedown="posCustNew(${JSON.stringify(q).replace(/"/g,'&quot;')});return false" style="padding:9px 12px;cursor:pointer;color:var(--teal);font-weight:600;font-size:13px">+ Tambah “${esc(q)}” sebagai pelanggan baru</div>`);
+  dd.style.display='block';
+}
+function posCustSave(patch){
+  Object.assign(POS.order,patch); const id=POS.orderId;
+  posSync(async()=>{ const {error}=await sb.from('orders').update(patch).eq('id',id); if(error)throw error; });
+}
+function posCustFree(v){
+  if(!POS.order||POS.custLock)return; v=String(v||'').trim()||null;
+  if(v===(POS.order.customer_name||null))return;
+  posCustSave({customer_name:v,customer_id:null,customer_phone:null,delivery_address:null});
+  const dd=document.getElementById('pc_dd'); if(dd)dd.style.display='none';
+}
+function posCustPick(i){
+  const h=(POS.custHits||[])[i]; if(!h)return;
+  POS.custLock=true; setTimeout(()=>{POS.custLock=false;},600);
+  const patch={customer_name:h.name||null,customer_id:h.kind==='c'?h.id:null,customer_phone:h.phone||null,delivery_address:h.address||null};
+  const m=h.kind==='m'?h.member:h.member;
+  if(m){ POS.member=Object.assign({},m); patch.member_id=m.id; }
+  posCustSave(patch); renderPosOrder();
+}
+function posCustNew(name){
+  openModal(`<h2 style="margin-bottom:12px">Pelanggan baru</h2>${field('Nama',`<input id="cn_name" value="${esc(name||'')}">`)}${field('No HP / WhatsApp',`<input id="cn_phone" type="text" inputmode="tel" placeholder="08...">`)}${field('Alamat (untuk Delivery / DO)',`<input id="cn_addr">`)}${field('Catatan (opsional)',`<input id="cn_note" placeholder="mis. langganan DO, patokan rumah">`)}
+    <div id="cn-msg" class="msg"></div><div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn" onclick="posCustNewSave()">Simpan & pakai</button></div>`);
+}
+async function posCustNewSave(){
+  const g=id=>document.getElementById(id).value.trim();
+  const name=g('cn_name'); if(!name){ msg('cn-msg','Nama wajib diisi.','err'); return; }
+  const phone=g('cn_phone').replace(/[^0-9+]/g,'')||null;
+  const rec={name,phone,address:g('cn_addr')||null,note:g('cn_note')||null};
+  const {data,error}=await sb.from('customers').insert(rec).select().single();
+  if(error){ msg('cn-msg',error.code==='23505'?'Nomor HP ini sudah terdaftar atas pelanggan lain — cari lewat nomornya.':'Gagal: '+error.message,'err'); return; }
+  const c=data||rec; closeModal();
+  let member=null; if(phone){ const r=await sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,name)').eq('phone',phone).maybeSingle(); member=r.data||null; }
+  POS.custHits=[{kind:'c',id:c.id,name,phone,address:rec.address,member}]; posCustPick(0);
+}
 function posNoteHTML(i){
   if(POS.noteEdit===i.id&&!i.sent){
     return `<div class="notebox"><input id="pn_in" type="text" maxlength="80" value="${esc(i.note||'')}" placeholder="Catatan untuk dapur, mis. tidak pedas" style="width:100%" onkeydown="if(event.key==='Enter'){posNoteSave('${i.id}');event.preventDefault();}">
@@ -1330,7 +1421,9 @@ function renderPosOrder(){
   const el=document.getElementById('pos-order'); if(!el)return;
   if(!POS.orderId){ el.innerHTML='<div class="empty">Tap menu untuk memulai pesanan. Jenis transaksi di bagian atas; meja / nama / member bisa diisi belakangan lewat "Info".</div>'; return; }
   const o=POS.order;
-  const head=`<div style="margin-bottom:10px"><b>${o.table_no?('Meja '+esc(o.table_no)):esc(o.customer_name||'Pesanan')}</b>
+  const head=`<div style="margin-bottom:10px"><b>${o.table_no?('Meja '+esc(o.table_no)):'Pesanan'}</b>
+    <div style="position:relative;margin:6px 0 4px"><input id="pc_name" type="text" autocomplete="off" maxlength="60" placeholder="Nama / No HP pelanggan (ketik untuk mencari)" value="${esc(o.customer_name||'')}" oninput="posCustType(this.value)" onchange="posCustFree(this.value)" style="width:100%"><div id="pc_dd" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);max-height:280px;overflow:auto"></div></div>
+    ${(o.customer_phone||o.delivery_address)?`<div style="font-size:12px;color:var(--muted);margin-bottom:4px">${esc([o.customer_phone,o.delivery_address].filter(Boolean).join(' · '))}</div>`:(o.sales_type==='delivery'?`<div style="font-size:12px;color:#9a5b1e;margin-bottom:4px">Delivery: alamat belum diisi — <a href="#" onclick="posMoveTable();return false" style="color:#9a5b1e">isi di Info</a></div>`:'')}
     <div style="color:var(--muted);font-size:12px">${posTypeLabel(o.sales_type)}${(o.sales_type==='dinein'&&(Number(o.guests_adult)||Number(o.guests_child)))?(' · Tamu '+(o.guests_adult||0)+' dws'+(Number(o.guests_child)?(' + '+o.guests_child+' anak'):'')):''}${POS.member?(' · Member: '+esc(POS.member.name||POS.member.phone)):''}</div>
     <div style="display:flex;gap:8px;margin-top:6px;font-size:12px"><a href="#" onclick="posMoveTable();return false" style="color:var(--teal)">Info (meja / nama / tamu / member)</a> · <a href="#" onclick="posMerge();return false" style="color:var(--teal)">Gabung</a> · <a href="#" onclick="posSplit();return false" style="color:var(--teal)">Pisah</a></div></div>`;
   if(!POS.items.length){ el.innerHTML=head+'<div class="empty">Tap produk untuk menambah.</div><div style="text-align:center"><a href="#" onclick="posCancelOrder();return false" style="color:var(--danger);font-size:12.5px">Batalkan pesanan</a></div>'; return; }
@@ -1574,7 +1667,7 @@ function posPrintOrder(){
   const items=POS.items.map(i=>{const p=POS.products.find(x=>x.id===i.product_id)||{}; const up=prodPrice(p,POS.order.sales_type);
     return {name:(p.name||i.name)+(i.note?' ('+i.note+')':''),qty:Number(i.qty),unit_price:up,subtotal:up*Number(i.qty)};});
   let h=outletHTML()+'<hr><div class="c"><b>NOTA PESANAN</b></div><div class="c" style="border:1px solid #000;padding:3px;margin:5px 0">BUKAN NOTA PEMBAYARAN</div>'+
-    RL('Meja/Cust',esc(POS.order.table_no||POS.order.customer_name||'-'))+RL('Tipe',posTypeLabel(POS.order.sales_type))+'<div class="b"></div>'+itemsHTML(items)+'<div class="b"></div>'+
+    RL('Meja/Cust',esc(POS.order.table_no||POS.order.customer_name||'-'))+RL('Tipe',posTypeLabel(POS.order.sales_type))+(POS.order.customer_phone?RL('HP',esc(POS.order.customer_phone)):'')+(POS.order.delivery_address?'<div style="font-size:12px">Alamat: '+esc(POS.order.delivery_address)+'</div>':'')+'<div class="b"></div>'+itemsHTML(items)+'<div class="b"></div>'+
     '<div class="r" style="font-weight:bold"><span>TOTAL TAGIHAN</span><span>'+rp(t.total)+'</span></div><div class="b"></div><div class="c" style="font-size:11px">Pembayaran di kasir. Bukan bukti bayar.</div>';
   emitPrint(h,tOrder(t,items));
 }
@@ -1696,7 +1789,7 @@ function tInvoice(res,items,t,payments,change,isReprint){
 }
 function tOrder(t,items){
   let s=tOutlet()+tDiv()+tC('<b>NOTA PESANAN</b>')+tC('BUKAN NOTA PEMBAYARAN')+tDiv();
-  s+=tLR('Meja/Cust',tEsc(POS.order.table_no||POS.order.customer_name||'-'))+tLR('Tipe',posTypeLabel(POS.order.sales_type))+tDiv()+tItems(items)+tDiv();
+  s+=tLR('Meja/Cust',tEsc(POS.order.table_no||POS.order.customer_name||'-'))+tLR('Tipe',posTypeLabel(POS.order.sales_type))+(POS.order.customer_phone?tLR('HP',tEsc(POS.order.customer_phone)):'')+(POS.order.delivery_address?tL('Alamat: '+tEsc(POS.order.delivery_address)):'')+tDiv()+tItems(items)+tDiv();
   return s+'[L]<b>TOTAL TAGIHAN</b>[R]<b>'+rp(t.total)+'</b>\n'+tDiv()+tC('Pembayaran di kasir.');
 }
 function tTicket(tk,its){
@@ -2180,6 +2273,7 @@ async function payNowSave(id){const a=Number(document.getElementById('pp_amt').v
 
 /* ==================== DAPUR (layar tiket) ==================== */
 async function viewKitchen(){
+  wakeSet(true);
   document.getElementById('content').innerHTML=`<div class="pagehead"><h2>Dapur — Tiket Aktif</h2><button class="btn sec sm" onclick="loadKitchen()">Refresh</button></div><div id="kit-board"><div class="empty">Memuat...</div></div>`;
   await loadKitchen(); POLL=setInterval(loadKitchen,8000);
 }
@@ -2575,7 +2669,7 @@ function viewBackup(){
    </div>`;
 }
 async function doBackup(){
-  const tables=['app_users','settings','suppliers','raw_materials','seasonings','products','bundle_items','recipe_items','seasoning_recipe_items','membership_tiers','members','promos','stock_movements','stock_opnames','cash_accounts','cash_movements','shifts','purchases','purchase_items','expenses','payables','payment_schedules','assets','orders','order_items','invoices','invoice_items','payments','voucher_entries','kitchen_tickets','kitchen_ticket_items','bookings','booking_items','booking_payments','point_ledger','period_close','activity_log','counters'];
+  const tables=['app_users','settings','suppliers','raw_materials','seasonings','products','bundle_items','recipe_items','seasoning_recipe_items','membership_tiers','members','customers','promos','stock_movements','stock_opnames','cash_accounts','cash_movements','shifts','purchases','purchase_items','expenses','payables','payment_schedules','assets','orders','order_items','invoices','invoice_items','payments','voucher_entries','kitchen_tickets','kitchen_ticket_items','bookings','booking_items','booking_payments','point_ledger','period_close','activity_log','counters'];
   msg('bk-out','Mengumpulkan data...','');
   const dump={_meta:{app:'71 Kitchen',at:new Date().toISOString()}};
   for(const t of tables){ const {data,error}=await sb.from(t).select('*'); if(!error) dump[t]=data; }
@@ -2702,6 +2796,7 @@ async function waShift(i){
 function posMoveTable(){
   const o=POS.order;
   openModal(`<h2 style="margin-bottom:12px">Info Pesanan</h2>${field('No meja (kosongkan jika bukan dine in)',`<input id="mv_table" value="${esc(o.table_no||'')}">`)}${field('Nama customer',`<input id="mv_cust" value="${esc(o.customer_name||'')}">`)}
+   <div class="grid2">${field('No HP pelanggan',`<input id="mv_cphone" type="text" inputmode="tel" value="${esc(o.customer_phone||'')}">`)}${field('Alamat kirim (Delivery / DO)',`<input id="mv_addr" value="${esc(o.delivery_address||'')}">`)}</div>
    <div class="grid2">${field('Tamu dewasa',`<input id="mv_ga" type="text" inputmode="numeric" value="${Number(o.guests_adult)||0}">`)}${field('Tamu anak',`<input id="mv_gc" type="text" inputmode="numeric" value="${Number(o.guests_child)||0}">`)}</div>
    ${field('No HP member (opsional)',`<input id="mv_member" placeholder="08..." value="${esc(POS.member?POS.member.phone||'':'')}">`)}
    <div id="mv-msg" class="msg"></div>
@@ -2714,9 +2809,12 @@ async function posMoveSave(){
   let member=POS.member;
   if(phone&&(!member||member.phone!==phone)){ const {data}=await sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,name)').eq('phone',phone).maybeSingle(); if(!data){ msg('mv-msg','Nomor member tidak ditemukan.','err'); return; } member=data; }
   if(!phone) member=null;
-  const {error}=await sb.from('orders').update({table_no:t,customer_name:c,guests_adult:ga,guests_child:gc,member_id:member?member.id:null}).eq('id',POS.orderId);
+  const cp=document.getElementById('mv_cphone').value.trim()||null, ad=document.getElementById('mv_addr').value.trim()||null;
+  const sameCust=(c||null)===(POS.order.customer_name||null);
+  const upd={table_no:t,customer_name:c,customer_phone:cp,delivery_address:ad,customer_id:sameCust?(POS.order.customer_id||null):null,guests_adult:ga,guests_child:gc,member_id:member?member.id:null};
+  const {error}=await sb.from('orders').update(upd).eq('id',POS.orderId);
   if(error){ msg('mv-msg','Gagal: '+error.message,'err'); return; }
-  Object.assign(POS.order,{table_no:t,customer_name:c,guests_adult:ga,guests_child:gc,member_id:member?member.id:null}); POS.member=member;
+  Object.assign(POS.order,upd); POS.member=member;
   closeModal(); renderPosOpen(); renderPosOrder();
 }
 /* Gabung ke pesanan lain */
