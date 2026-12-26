@@ -199,7 +199,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.17';
+const APP_VER='2026-07-06.22';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -267,7 +267,7 @@ function refreshProductFields(){
     {k:'price_dinein',l:'Harga',type:'num'}
   ];
   CHANNELS.forEach(c=>{ if(c.base||c.sameAsBase)return; f.push({k:c.field,l:'Harga '+c.label,type:'num',hint:'kosongkan = ikut Harga dasar'}); });
-  f.push({k:'stock',l:'Stok (utk Jadi)',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'},{k:'available',l:'Tersedia',type:'bool'});
+  f.push({k:'avg_cost',l:'HPP / harga beli (utk produk Jadi)',type:'num'},{k:'stock',l:'Stok (utk Jadi)',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'},{k:'available',l:'Tersedia',type:'bool'});
   if(typeof CFG!=='undefined'&&CFG.product) CFG.product.fields=f;
 }
 
@@ -275,6 +275,7 @@ function refreshProductFields(){
 const MENU=[
   {grp:'Operasi'},
   {id:'dashboard',label:'Dashboard',roles:['owner','manager','admin','kasir','dapur']},
+  {id:'stock',label:'Cek Stok',roles:['owner','manager','admin','kasir','dapur']},
   {id:'pos',label:'Kasir / POS',roles:['owner','manager','kasir']},
   {id:'kitchen',label:'Dapur',roles:['owner','manager','dapur']},
   {id:'booking',label:'Booking',roles:['owner','manager','kasir']},
@@ -284,7 +285,8 @@ const MENU=[
   {id:'product',label:'Produk',roles:['owner','manager']},
   {id:'raw',label:'Bahan Baku',roles:['owner','manager','admin']},
   {id:'seasoning',label:'Bumbu',roles:['owner','manager','admin']},
-  {id:'import',label:'Impor Excel',roles:['owner','manager','admin']},
+  {id:'hpp',label:'HPP Menu',roles:['owner','manager']},
+  {id:'import',label:'Data Excel',roles:['owner']},
   {id:'member',label:'Member',roles:['owner','manager']},
   {id:'supplier',label:'Supplier',roles:['owner','manager','admin']},
   {id:'promo',label:'Promo',roles:['owner','manager']},
@@ -320,7 +322,7 @@ function go(id){
   const c=document.getElementById('content');
   if(item.soon){ c.innerHTML=`<div class="soon-box"><div class="big">${item.label}</div>Modul ini dibangun di iterasi berikutnya (Tahap 1 stage 2-3 & Tahap 2).</div>`; return; }
   ({dashboard:viewDashboard,pos:viewPOS,product:()=>crud(CFG.product),raw:()=>crud(CFG.raw),
-    seasoning:()=>crud(CFG.seasoning),member:()=>crud(CFG.member),supplier:()=>crud(CFG.supplier),promo:()=>crud(CFG.promo),tier:()=>crud(CFG.tier),import:viewImport,settings:viewSettings,printer:viewPrinter,
+    seasoning:()=>crud(CFG.seasoning),member:()=>crud(CFG.member),supplier:()=>crud(CFG.supplier),promo:()=>crud(CFG.promo),tier:()=>crud(CFG.tier),import:viewDataExcel,hpp:viewHpp,stock:viewStock,settings:viewSettings,printer:viewPrinter,
     purchase:viewPurchase,expense:viewExpense,income:viewIncome,opname:viewOpname,cash:viewCash,kitchen:viewKitchen,booking:viewBooking,report:viewReport,backup:viewBackup,shift:viewShift,history:viewHistory}[id]||(()=>c.innerHTML=''))();
 }
 
@@ -342,6 +344,7 @@ const CFG={
       {k:'type',l:'Jenis',type:'select',opts:['Jadi','Resep','Bundling']},
       {k:'kitchen',l:'Dapur',type:'select',opts:['','Makanan','Bakaran','Minuman']},
       {k:'price_dinein',l:'Harga',type:'num'},
+      {k:'avg_cost',l:'HPP / harga beli (utk produk Jadi)',type:'num'},
       {k:'stock',l:'Stok (utk Jadi)',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'},
       {k:'available',l:'Tersedia',type:'bool'}],
     cols:[{k:'name',l:'Nama',dot:'available'},{k:'category',l:'Kategori'},{k:'type',l:'Jenis',badge:{Jadi:'J',Resep:'R',Bundling:'B'}},{k:'kitchen',l:'Dapur'},{k:'price_dinein',l:'Harga',num:true,money:true}],
@@ -354,14 +357,15 @@ const CFG={
       {k:'conversion',l:'Konversi (1 beli = ? pakai)',type:'num'},
       {k:'avg_cost',l:'Harga rata-rata / satuan pakai',type:'num'},
       {k:'stock',l:'Stok (satuan pakai)',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'}],
-    cols:[{k:'name',l:'Nama'},{k:'kelompok',l:'Kel.',badge:{Makanan:'BBF',Minuman:'BBD',Umum:'BB'}},{k:'category',l:'Kategori'},{k:'unit_use',l:'Satuan'},{k:'avg_cost',l:'Harga',num:true,money:true},{k:'stock',l:'Stok',num:true},{k:'min_stock',l:'Min',num:true}]},
+    cols:[{k:'name',l:'Nama'},{k:'kelompok',l:'Kel.',badge:{Makanan:'BBF',Minuman:'BBD',Umum:'BB'}},{k:'category',l:'Kategori'},{k:'unit_use',l:'Satuan'},{k:'avg_cost',l:'Harga',num:true,money:true},{k:'last_cost',l:'Terakhir',num:true},{k:'stock',l:'Stok',num:true},{k:'min_stock',l:'Min',num:true}]},
   seasoning:{table:'seasonings',title:'Bumbu',
     fields:[
       {k:'code',l:'Kode'},{k:'name',l:'Nama',req:true},
       {k:'kelompok',l:'Kelompok',type:'select',opts:['Makanan','Minuman','Umum']},
-      {k:'unit',l:'Satuan'},{k:'avg_cost',l:'Harga Beli/satuan (kosong utk buatan sendiri)',type:'num'},
+      {k:'unit',l:'Satuan'},{k:'avg_cost',l:'Harga rata-rata/satuan (buatan sendiri: terisi otomatis dari produksi)',type:'num'},
       {k:'stock',l:'Stok',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'},{k:'note',l:'Catatan'}],
-    cols:[{k:'name',l:'Nama'},{k:'kelompok',l:'Kel.',badge:{Makanan:'BUF',Minuman:'BUD',Umum:'BU'}},{k:'unit',l:'Satuan'},{k:'avg_cost',l:'Harga',num:true,money:true},{k:'stock',l:'Stok',num:true},{k:'min_stock',l:'Min',num:true}]},
+    cols:[{k:'name',l:'Nama'},{k:'kelompok',l:'Kel.',badge:{Makanan:'BUF',Minuman:'BUD',Umum:'BU'}},{k:'unit',l:'Satuan'},{k:'avg_cost',l:'Harga',num:true,money:true},{k:'last_cost',l:'Terakhir',num:true},{k:'stock',l:'Stok',num:true},{k:'min_stock',l:'Min',num:true}],
+    rowAction:{label:'Resep / Produksi',fn:'openSeaRecipe'}},
   supplier:{table:'suppliers',title:'Supplier',
     fields:[{k:'name',l:'Nama',req:true},{k:'phone',l:'Telepon'},{k:'note',l:'Catatan'}],
     cols:[{k:'name',l:'Nama'},{k:'phone',l:'Telepon'},{k:'note',l:'Catatan'}]},
@@ -580,84 +584,339 @@ const IMPMAP={
 function num(v){ if(v==null||v==='')return null; const n=Number(String(v).replace(/[^0-9.\-]/g,'')); return isNaN(n)?null:n; }
 function qnum(v){ const n=parseFloat(String(v==null?'':v).trim().replace(/\s/g,'').replace(',','.')); return isNaN(n)?0:n; }
 function inum(v){ const n=parseInt(String(v==null?'':v).replace(/[^0-9]/g,''),10); return isNaN(n)?0:n; }
-function viewImport(){
-  document.getElementById('content').innerHTML=`
-    <div class="pagehead"><h2>Impor Excel</h2></div>
-    <div class="panel" style="padding:20px">
-      <p style="margin-top:0;color:var(--muted)">Unggah file template. Impor memakai <b>mode update berdasarkan Kode</b>: baris dengan Kode yang sudah ada akan <b>diperbarui</b> (termasuk stok awal ditimpa sesuai file), Kode baru ditambahkan. Hapus dulu baris contoh di template. Resep/isi paket diatur lewat tombol Komposisi, bukan di sini.</p>
-      <input type="file" id="imp-file" accept=".xlsx,.xls" onchange="readImport(event)">
-      <div id="imp-preview" style="margin-top:16px"></div>
-    </div>`;
+/* ==================== CEK STOK ==================== */
+let STK={tab:'raw',q:'',st:'',d:null};
+async function viewStock(){
+  document.getElementById('content').innerHTML='<div class="empty">Memuat stok...</div>';
+  const rg=(t,c)=>sb.from(t).select(c).range(0,4999);
+  const [pr,raw,sea,ri,bi]=await Promise.all([rg('products','id,name,type,category,stock,min_stock,available'),rg('raw_materials','id,name,category,kelompok,unit_use,stock,min_stock,avg_cost'),
+    rg('seasonings','id,name,kelompok,unit,stock,min_stock,avg_cost'),rg('recipe_items','product_id,item_type,item_id,qty'),rg('bundle_items','bundle_id,component_id,qty')]);
+  STK.d={P:pr.data||[],R:raw.data||[],S:sea.data||[],RI:ri.data||[],BI:bi.data||[]};
+  const d=STK.d, val=a=>a.reduce((s,x)=>s+Math.max(0,Number(x.stock))*Number(x.avg_cost||0),0);
+  STK.val=val(d.R)+val(d.S);
+  // porsi tersedia per menu
+  const R={},S={},P={}; d.R.forEach(x=>R[x.id]=x); d.S.forEach(x=>S[x.id]=x); d.P.forEach(x=>P[x.id]=x);
+  const rec={}; d.RI.forEach(x=>(rec[x.product_id]=rec[x.product_id]||[]).push(x));
+  const bun={}; d.BI.forEach(x=>(bun[x.bundle_id]=bun[x.bundle_id]||[]).push(x));
+  const memo={};
+  const portions=(p,depth)=>{
+    if(memo[p.id])return memo[p.id];
+    let res;
+    if(p.type==='Jadi') res={n:Math.floor(Math.max(0,Number(p.stock))),lim:''};
+    else if(p.type==='Bundling'){ const cs=bun[p.id]||[]; if(!cs.length||depth>3) res={n:null,lim:'isi paket kosong'}; else { res={n:Infinity,lim:''}; cs.forEach(c=>{const cp=P[c.component_id]; if(!cp)return; const r=portions(cp,(depth||0)+1); if(r.n==null){res={n:null,lim:cp.name+': '+r.lim};return;} const k=Math.floor(r.n/Number(c.qty||1)); if(res.n!==null&&k<res.n)res={n:k,lim:cp.name};}); } }
+    else { const it=rec[p.id]||[]; if(!it.length) res={n:null,lim:'resep kosong'}; else { res={n:Infinity,lim:''}; it.forEach(x=>{const m=x.item_type==='raw'?R[x.item_id]:S[x.item_id]; if(!m||!(Number(x.qty)>0))return; const k=Math.floor(Math.max(0,Number(m.stock))/Number(x.qty)); if(k<res.n)res={n:k,lim:m.name};}); if(res.n===Infinity)res={n:null,lim:'resep kosong'}; } }
+    memo[p.id]=res; return res;
+  };
+  d.menu=d.P.filter(p=>p.type!=='Jadi').map(p=>Object.assign({},p,{por:portions(p,0)}));
+  document.getElementById('content').innerHTML=`<div class="pagehead"><h2>Cek Stok</h2><button class="btn sec" onclick="viewStock()">Muat ulang</button></div>
+   <div class="cards" id="stk-cards"></div>
+   <div class="panel" style="padding:12px 16px;margin-bottom:12px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center" id="stk-tabs"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input id="stk-q" placeholder="Cari nama..." style="max-width:220px" oninput="STK.q=this.value;stkRender()">
+    <select id="stk-st" style="width:auto" onchange="STK.st=this.value;stkRender()"><option value="">Semua status</option><option value="low">Menipis / Habis</option><option value="zero">Habis / Minus</option><option value="ok">Aman</option></select></div></div>
+   <div class="panel" id="stk-list"></div>`;
+  stkRender();
 }
-function readImport(ev){
-  const file=ev.target.files[0]; if(!file)return;
+function stkSt(stock,min){ stock=Number(stock);min=Number(min||0); return stock<=0?'zero':(stock<=min?'low':'ok'); }
+function stkRender(){
+  const d=STK.d; if(!d)return;
+  const T=[['raw','Bahan Baku'],['sea','Bumbu'],['prod','Produk Jadi'],['menu','Menu Resep (porsi)']];
+  document.getElementById('stk-tabs').innerHTML=T.map(([k,l])=>`<button class="btn ${STK.tab===k?'':'sec'} sm" onclick="STK.tab='${k}';stkRender()">${l}</button>`).join('');
+  const lowN=a=>a.filter(x=>stkSt(x.stock,x.min_stock)!=='ok').length;
+  document.getElementById('stk-cards').innerHTML=[['Bahan Baku menipis/habis',lowN(d.R)],['Bumbu menipis/habis',lowN(d.S)],['Produk jadi menipis/habis',lowN(d.P.filter(x=>x.type==='Jadi'))],['Nilai stok (bahan+bumbu)',rp(STK.val)]]
+    .map(([l,v])=>`<div class="stat"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+  const q=(STK.q||'').trim().toLowerCase(), f=STK.st, out=[];
+  const pill=s=>s==='zero'?'<span class="pill bad" style="font-size:10px">Habis</span>':s==='low'?'<span class="pill warn" style="font-size:10px">Menipis</span>':'';
+  const stOk=s=>!f||(f==='low'?s!=='ok':f==='zero'?s==='zero':s==='ok');
+  const row=(n,badge,meta,right,sub)=>`<div class="lrow"><div class="lmain"><div class="lname">${esc(n)} ${badge}</div><div class="lmeta">${meta}</div></div><div class="lright"><div class="lprice">${right}</div><div style="font-size:11px;color:var(--muted)">${sub}</div></div></div>`;
+  if(STK.tab==='raw'||STK.tab==='sea'){
+    const a=(STK.tab==='raw'?d.R:d.S).filter(x=>(!q||x.name.toLowerCase().includes(q))&&stOk(stkSt(x.stock,x.min_stock))).sort((x,y)=>x.name.localeCompare(y.name));
+    a.forEach(x=>{const u=STK.tab==='raw'?x.unit_use:x.unit, s=stkSt(x.stock,x.min_stock);
+      out.push(row(x.name,pill(s),`minimum ${fmtn(x.min_stock)} ${esc(u)} · nilai ${rp(Math.max(0,Number(x.stock))*Number(x.avg_cost||0))}`,`<span style="color:${s==='ok'?'inherit':'var(--danger)'}">${fmtn(x.stock)} ${esc(u)}</span>`,'sisa stok'));});
+  } else if(STK.tab==='prod'){
+    d.P.filter(x=>x.type==='Jadi'&&(!q||x.name.toLowerCase().includes(q))&&stOk(stkSt(x.stock,x.min_stock))).sort((x,y)=>x.name.localeCompare(y.name)).forEach(x=>{const s=stkSt(x.stock,x.min_stock);
+      out.push(row(x.name,pill(s),`minimum ${fmtn(x.min_stock)}`,`<span style="color:${s==='ok'?'inherit':'var(--danger)'}">${fmtn(x.stock)}</span>`,'sisa stok'));});
+  } else {
+    d.menu.filter(x=>(!q||x.name.toLowerCase().includes(q))).map(x=>Object.assign(x,{_s:x.por.n==null?'na':(x.por.n<=0?'zero':(x.por.n<=5?'low':'ok'))})).filter(x=>!f||(f==='ok'?x._s==='ok':f==='zero'?x._s==='zero':(x._s==='zero'||x._s==='low')))
+      .sort((x,y)=>(x.por.n==null?-1:x.por.n)-(y.por.n==null?-1:y.por.n)||x.name.localeCompare(y.name)).forEach(x=>{
+      out.push(row(x.name,x._s==='zero'?'<span class="pill bad" style="font-size:10px">Habis</span>':x._s==='low'?'<span class="pill warn" style="font-size:10px">Hampir habis</span>':'',x.por.n==null?esc(x.por.lim):(x.por.lim?'terbatas oleh: '+esc(x.por.lim):'-'),x.por.n==null?'-':fmtn(x.por.n)+' porsi','bisa dibuat'));});
+  }
+  document.getElementById('stk-list').innerHTML=out.length?out.join(''):'<div class="empty">Tidak ada data yang cocok.</div>';
+}
+
+/* ==================== HPP MENU & PRODUKSI BUMBU ==================== */
+const hppFmt=n=>rp(n), HPPNOTE='Harga terakhir = harga beli terakhir; rata-rata = rata-rata bergerak seluruh pembelian.';
+async function hppLoad(){
+  const rg=(t,c)=>sb.from(t).select(c).range(0,4999);
+  const [P,R,S,RI,BI]=await Promise.all([rg('products','id,name,type,category,price_dinein,available,avg_cost,last_cost'),rg('raw_materials','id,name,unit_use,avg_cost,last_cost'),rg('seasonings','id,name,unit,avg_cost,last_cost'),rg('recipe_items','product_id,item_type,item_id,qty'),rg('bundle_items','bundle_id,component_id,qty')]);
+  const err=[P,R,S,RI,BI].find(x=>x.error); if(err) return {error:err.error.message};
+  const D={P:P.data||[],R:R.data||[],S:S.data||[],RI:RI.data||[],BI:BI.data||[]};
+  D.pm={};D.rm={};D.sm={};D.rec={};D.bun={}; D.P.forEach(x=>D.pm[x.id]=x); D.R.forEach(x=>D.rm[x.id]=x); D.S.forEach(x=>D.sm[x.id]=x);
+  D.RI.forEach(x=>(D.rec[x.product_id]=D.rec[x.product_id]||[]).push(x)); D.BI.forEach(x=>(D.bun[x.bundle_id]=D.bun[x.bundle_id]||[]).push(x));
+  return D;
+}
+// harga satu komponen: terakhir (cadangan: rata-rata) & rata-rata (cadangan: terakhir)
+const hppPair=x=>{ const a=Number(x.avg_cost||0), l=(x.last_cost==null||x.last_cost==='')?null:Number(x.last_cost); const last=(l!=null&&l>0)?l:a; const avg=a>0?a:last; return {last:last||0,avg:avg||0,miss:!(last>0||avg>0)}; };
+function hppCalc(D,p,depth){
+  depth=depth||0; const out={last:0,avg:0,lines:[],incomplete:false};
+  if(p.type==='Jadi'){ const c=hppPair(p); out.last=c.last; out.avg=c.avg; out.incomplete=c.miss; return out; }
+  if(p.type==='Bundling'){
+    const cs=D.bun[p.id]||[]; if(!cs.length||depth>3){out.incomplete=true;return out;}
+    cs.forEach(b=>{ const cp=D.pm[b.component_id]; if(!cp)return; const r=hppCalc(D,cp,depth+1); const q=Number(b.qty||1);
+      out.last+=r.last*q; out.avg+=r.avg*q; if(r.incomplete)out.incomplete=true;
+      out.lines.push({name:cp.name,kind:'Produk',q:q,u:'',last:r.last,avg:r.avg,sl:r.last*q,sa:r.avg*q,miss:r.incomplete}); });
+    return out;
+  }
+  const it=D.rec[p.id]||[]; if(!it.length){out.incomplete=true;return out;}
+  it.forEach(x=>{ const m=x.item_type==='raw'?D.rm[x.item_id]:D.sm[x.item_id]; if(!m){out.incomplete=true;return;} const c=hppPair(m), q=Number(x.qty||0);
+    out.last+=c.last*q; out.avg+=c.avg*q; if(c.miss)out.incomplete=true;
+    out.lines.push({name:m.name,kind:x.item_type==='raw'?'BB':'BU',q:q,u:x.item_type==='raw'?m.unit_use:m.unit,last:c.last,avg:c.avg,sl:c.last*q,sa:c.avg*q,miss:c.miss}); });
+  return out;
+}
+let HPPS={d:null,q:'',type:'',flag:''};
+async function viewHpp(){
+  document.getElementById('content').innerHTML='<div class="empty">Menghitung HPP...</div>';
+  const D=await hppLoad();
+  if(D.error){ document.getElementById('content').innerHTML=`<div class="empty">Gagal memuat: ${esc(D.error)}<br><small>Jika menyebut kolom <b>last_cost</b>/<b>avg_cost</b>, jalankan dulu <b>hpp_bumbu_produksi.sql</b> di Supabase.</small></div>`; return; }
+  D.menu=D.P.map(p=>Object.assign({},p,{h:hppCalc(D,p)})); HPPS.d=D;
+  document.getElementById('content').innerHTML=`<div class="pagehead"><h2>HPP Menu</h2><button class="btn sec" onclick="viewHpp()">Muat ulang</button></div>
+   <div style="font-size:12px;color:var(--muted);margin-bottom:10px">HPP utama memakai <b>harga beli terakhir</b>; harga <b>rata-rata</b> ditampilkan sebagai pembanding. Ketuk menu untuk melihat rincian bahan.</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><input placeholder="Cari menu..." style="flex:1;min-width:140px" oninput="HPPS.q=this.value;hppRender()">
+    <select style="width:auto" onchange="HPPS.type=this.value;hppRender()"><option value="">Semua jenis</option><option value="Resep">Resep</option><option value="Jadi">Jadi</option><option value="Bundling">Bundling</option></select>
+    <select style="width:auto" onchange="HPPS.flag=this.value;hppRender()"><option value="">Semua</option><option value="inc">HPP belum lengkap</option><option value="diff">Selisih terakhir vs rata-rata &gt;10%</option><option value="high">Food cost &gt;40%</option></select></div>
+   <div class="cards" id="hpp-sum"></div><div class="panel" id="hpp-list"></div>`;
+  hppRender();
+}
+function hppRender(){
+  const D=HPPS.d; if(!D)return; const q=(HPPS.q||'').trim().toLowerCase();
+  const diffPct=m=>m.h.avg>0?Math.abs(m.h.last-m.h.avg)/m.h.avg*100:0, fc=m=>Number(m.price_dinein)>0?m.h.last/Number(m.price_dinein)*100:0;
+  const all=D.menu, inc=all.filter(m=>m.h.incomplete).length, dif=all.filter(m=>!m.h.incomplete&&diffPct(m)>10).length, hi=all.filter(m=>!m.h.incomplete&&fc(m)>40).length;
+  document.getElementById('hpp-sum').innerHTML=[['Jumlah menu',all.length],['HPP belum lengkap',inc],['Selisih harga >10%',dif],['Food cost >40%',hi]].map(([l,v])=>`<div class="stat"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+  const rows=all.filter(m=>(!q||m.name.toLowerCase().includes(q))&&(!HPPS.type||m.type===HPPS.type)&&(!HPPS.flag||(HPPS.flag==='inc'?m.h.incomplete:HPPS.flag==='diff'?(!m.h.incomplete&&diffPct(m)>10):(!m.h.incomplete&&fc(m)>40)))).sort((a,b)=>a.name.localeCompare(b.name));
+  document.getElementById('hpp-list').innerHTML=rows.length?rows.map(m=>{ const price=Number(m.price_dinein||0), mg=price-m.h.last, pct=fc(m), dp=diffPct(m);
+    return `<div class="lrow" style="cursor:pointer" onclick="hppDetail('${m.id}')"><div class="lmain"><div class="lname">${esc(m.name)} <span class="pill" style="font-size:10px">${{Jadi:'J',Resep:'R',Bundling:'B'}[m.type]||''}</span>${m.h.incomplete?' <span class="pill bad" style="font-size:10px">HPP belum lengkap</span>':''}${(!m.h.incomplete&&dp>10)?` <span class="pill warn" style="font-size:10px">rata-rata ${dp.toFixed(0)}% beda</span>`:''}</div>
+      <div class="lmeta">Jual ${rp(price)} · Margin ${rp(mg)}${price>0?` · Food cost <b style="color:${pct>40?'var(--danger)':'inherit'}">${pct.toFixed(1)}%</b>`:''}</div></div>
+      <div class="lright"><div class="lprice">${rp(m.h.last)}</div><div style="font-size:11px;color:var(--muted)">rata-rata ${rp(m.h.avg)}</div></div></div>`; }).join(''):'<div class="empty">Tidak ada menu yang cocok.</div>';
+}
+function hppDetail(id){
+  const D=HPPS.d, m=D.menu.find(x=>x.id===id); if(!m)return; const price=Number(m.price_dinein||0);
+  const lines=m.h.lines.map(l=>`<tr><td>${esc(l.name)} <span class="pill" style="font-size:10px">${l.kind}</span>${l.miss?' <span class="pill bad" style="font-size:10px">harga 0</span>':''}</td><td class="num">${fmtn(l.q)} ${esc(l.u)}</td><td class="num">${rp(l.last)}</td><td class="num">${rp(l.avg)}</td><td class="num">${rp(l.sl)}</td><td class="num">${rp(l.sa)}</td></tr>`).join('');
+  openModal(`<h2 style="margin-bottom:4px">HPP — ${esc(m.name)}</h2><p style="margin-top:0;color:var(--muted);font-size:13px">${HPPNOTE}</p>
+   ${m.type==='Jadi'?`<div class="panel" style="padding:12px">Produk jadi: HPP = harga beli. Terakhir <b>${rp(m.h.last)}</b> · rata-rata <b>${rp(m.h.avg)}</b>.${m.h.incomplete?'<br><span style="color:var(--danger)">Belum ada harga beli. Isi lewat Pembelian, atau kolom "HPP / harga beli" di Edit produk.</span>':''}</div>`:
+   (m.h.lines.length?`<div style="overflow:auto"><table><thead><tr><th>Bahan</th><th class="num">Qty</th><th class="num">Hrg terakhir</th><th class="num">Hrg rata2</th><th class="num">Sub terakhir</th><th class="num">Sub rata2</th></tr></thead><tbody>${lines}</tbody></table></div>`:'<div class="empty">Resep / isi paket belum diisi.</div>')}
+   <div style="display:flex;justify-content:space-between;font-weight:600;margin-top:10px"><span>HPP (harga terakhir)</span><span>${rp(m.h.last)}</span></div>
+   <div style="display:flex;justify-content:space-between;color:var(--muted)"><span>HPP (rata-rata)</span><span>${rp(m.h.avg)}</span></div>
+   <div style="display:flex;justify-content:space-between;margin-top:6px"><span>Harga jual</span><span>${rp(price)}</span></div>
+   <div style="display:flex;justify-content:space-between"><span>Margin (terakhir / rata-rata)</span><span>${rp(price-m.h.last)} / ${rp(price-m.h.avg)}</span></div>
+   ${price>0?`<div style="display:flex;justify-content:space-between"><span>Food cost</span><span>${(m.h.last/price*100).toFixed(1)}% / ${(m.h.avg/price*100).toFixed(1)}%</span></div>`:''}
+   ${m.h.incomplete?'<div class="msg err" style="margin-top:8px">Ada bahan dengan harga 0 / resep kosong — HPP ini masih kurang dari kenyataan.</div>':''}
+   <div class="modal-foot"><button class="btn" onclick="closeModal()">Tutup</button></div>`);
+}
+/* ---- Resep & produksi bumbu setengah jadi ---- */
+let SEAR={s:null,raw:[],items:[]};
+async function openSeaRecipe(id){
+  const [s,r,it]=await Promise.all([sb.from('seasonings').select('*').eq('id',id).single(),sb.from('raw_materials').select('id,name,unit_use,stock,avg_cost,last_cost').order('name').range(0,4999),sb.from('seasoning_recipe_items').select('*').eq('seasoning_id',id)]);
+  if(s.error||!s.data){ alert('Gagal memuat bumbu: '+(s.error?s.error.message:'')); return; }
+  SEAR={s:s.data,raw:r.data||[],items:it.data||[]}; openModal('<div id="sr-body"></div>'); renderSeaRecipe();
+}
+function renderSeaRecipe(m){
+  const S=SEAR.s, Y=Number(S.yield_qty||1)||1; let cl=0,ca=0;
+  const rows=SEAR.items.map(x=>{ const rm=SEAR.raw.find(a=>a.id===x.raw_material_id)||{}; const c=hppPair(rm), q=Number(x.qty); cl+=c.last*q; ca+=c.avg*q;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)"><span>${esc(rm.name||'(bahan)')} — ${fmtn(q)} ${esc(rm.unit_use||'')}${c.miss?' <span class="pill bad" style="font-size:10px">harga 0</span>':''}<br><small style="color:var(--muted)">${rp(c.last*q)} (terakhir) · ${rp(c.avg*q)} (rata-rata)</small></span><button class="btn danger sm" onclick="seaDelItem('${x.id}')">Hapus</button></div>`; }).join('')||'<div class="empty">Belum ada bahan.</div>';
+  document.getElementById('sr-body').innerHTML=`<h2 style="margin-bottom:4px">Resep Bumbu — ${esc(S.name)}</h2>
+   <p style="margin-top:0;color:var(--muted);font-size:13px">Untuk bumbu buatan sendiri. Isi bahan baku untuk <b>satu batch</b>, lalu isi berapa <b>${esc(S.unit||'satuan')}</b> yang dihasilkan batch itu.</p>
+   <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px"><div><div style="font-size:11px;color:var(--muted)">1 batch menghasilkan (${esc(S.unit||'satuan')})</div><input id="sr_yield" type="text" inputmode="decimal" value="${Y}" style="width:120px"></div><button class="btn sec sm" onclick="seaSaveYield()">Simpan hasil</button></div>
+   ${rows}
+   <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><select id="sr_raw" style="flex:1;min-width:150px">${SEAR.raw.map(x=>`<option value="${x.id}">${esc(x.name)} (${esc(x.unit_use)})</option>`).join('')}</select><input id="sr_qty" type="text" inputmode="decimal" placeholder="Qty / batch" style="width:100px"><button class="btn" onclick="seaAddItem()">Tambah</button></div>
+   <div style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px"><b>Biaya per ${esc(S.unit||'satuan')}</b>: ${rp(cl/Y)} (harga terakhir) · ${rp(ca/Y)} (rata-rata)<br><small style="color:var(--muted)">Tersimpan di bumbu: rata-rata ${rp(S.avg_cost||0)} · terakhir ${rp(S.last_cost||0)} · stok ${fmtn(S.stock)} ${esc(S.unit||'')}</small></div>
+   <h3 style="margin:14px 0 6px">Produksi</h3><div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><div><div style="font-size:11px;color:var(--muted)">Jumlah hasil (${esc(S.unit||'satuan')})</div><input id="sr_prod" type="text" inputmode="decimal" placeholder="mis. ${Y}" style="width:120px"></div><button class="btn" onclick="busyRun(seaProduce)">Produksi sekarang</button></div>
+   <div id="sr-msg" class="msg ${m&&m.c||''}">${m?m.t:''}</div><div class="modal-foot"><button class="btn" onclick="closeModal();crud(CFG.seasoning)">Selesai</button></div>`;
+}
+async function seaSaveYield(){ const y=qnum(document.getElementById('sr_yield').value); if(!(y>0)){ msg('sr-msg','Hasil harus lebih dari 0.','err'); return; }
+  const {error}=await sb.from('seasonings').update({yield_qty:y}).eq('id',SEAR.s.id); if(error){ msg('sr-msg','Gagal: '+error.message,'err'); return; } SEAR.s.yield_qty=y; renderSeaRecipe({t:'Tersimpan.',c:'ok'}); }
+async function seaAddItem(){ const raw=document.getElementById('sr_raw').value, qty=qnum(document.getElementById('sr_qty').value);
+  if(!raw||!(qty>0)){ msg('sr-msg','Pilih bahan & isi qty.','err'); return; }
+  const {data,error}=await sb.from('seasoning_recipe_items').insert({seasoning_id:SEAR.s.id,raw_material_id:raw,qty}).select().single();
+  if(error){ msg('sr-msg','Gagal: '+error.message+' (resep hanya bisa diubah manager/owner)','err'); return; } SEAR.items.push(data); renderSeaRecipe(); }
+async function seaDelItem(id){ const {error}=await sb.from('seasoning_recipe_items').delete().eq('id',id); if(error){ msg('sr-msg','Gagal: '+error.message,'err'); return; } SEAR.items=SEAR.items.filter(x=>x.id!==id); renderSeaRecipe(); }
+async function seaProduce(){
+  const q=qnum(document.getElementById('sr_prod').value); if(!(q>0)){ msg('sr-msg','Isi jumlah hasil produksi.','err'); return; }
+  if(!SEAR.items.length){ msg('sr-msg','Isi resep dulu.','err'); return; }
+  const Y=Number(SEAR.s.yield_qty||1)||1, mult=q/Y;
+  const need=SEAR.items.map(x=>{const rm=SEAR.raw.find(a=>a.id===x.raw_material_id)||{}; return {n:rm.name,need:Number(x.qty)*mult,st:Number(rm.stock||0),u:rm.unit_use};});
+  const kurang=need.filter(x=>x.st<x.need);
+  if(!confirm('Produksi '+fmtn(q)+' '+(SEAR.s.unit||'')+' '+SEAR.s.name+'?\n\nBahan terpakai:\n'+need.map(x=>'• '+x.n+': '+fmtn(Math.round(x.need*1000)/1000)+' '+x.u).join('\n')+(kurang.length?'\n\n⚠ Stok kurang untuk: '+kurang.map(x=>x.n).join(', ')+' (stok akan minus).':'')))return;
+  msg('sr-msg','Memproses...','');
+  const {data,error}=await sb.rpc('produce_seasoning',{p_seasoning:SEAR.s.id,p_qty:q});
+  if(error){ msg('sr-msg','Gagal: '+error.message+(/function|does not exist/i.test(error.message)?' — jalankan dulu hpp_bumbu_produksi.sql di Supabase.':''),'err'); return; }
+  const {data:ns}=await sb.from('seasonings').select('*').eq('id',SEAR.s.id).single(); if(ns)SEAR.s=ns;
+  const rr=await sb.from('raw_materials').select('id,name,unit_use,stock,avg_cost,last_cost').order('name').range(0,4999); if(rr.data)SEAR.raw=rr.data;
+  renderSeaRecipe({t:'Berhasil. '+fmtn(q)+' '+(SEAR.s.unit||'')+' ditambahkan ke stok. Biaya per satuan: '+rp(data&&data.unit_cost_last)+' (terakhir) · '+rp(data&&data.unit_cost_avg)+' (rata-rata).'+((data&&data.shortage&&data.shortage.length)?' Stok minus: '+data.shortage.join(', ')+'.':''),c:'ok'});
+}
+
+/* ==================== DATA EXCEL (khusus owner): export, perbaikan, item baru ==================== */
+function xlsxDownload(fname,sheets){
+  const wb=XLSX.utils.book_new();
+  Object.keys(sheets).forEach(n=>{ const rows=sheets[n]; const ws=Array.isArray(rows[0])?XLSX.utils.aoa_to_sheet(rows):XLSX.utils.json_to_sheet(rows);
+    const hdr=Array.isArray(rows[0])?rows[0]:Object.keys(rows[0]||{}); ws['!cols']=hdr.map(h=>({wch:Math.max(12,Math.min(38,String(h).length+2))})); XLSX.utils.book_append_sheet(wb,ws,n); });
+  XLSX.writeFile(wb,fname);
+}
+const pnum=v=>{ if(v==null||v==='')return null; if(typeof v==='number')return v; let t=String(v).replace(/rp/ig,'').replace(/\s/g,'');
+  if(t.includes('.')&&t.includes(',')) t=t.replace(/\./g,'').replace(',','.'); else if(t.includes(',')) t=t.replace(',','.'); else if(/^\d{1,3}(\.\d{3})+$/.test(t)) t=t.replace(/\./g,'');
+  const n=Number(t); return isNaN(n)?NaN:n; };
+const normKel=v=>{const k=String(v||'').trim().toLowerCase(); return k.indexOf('min')===0?'Minuman':k.indexOf('umum')===0?'Umum':(k.indexOf('mak')===0?'Makanan':null);};
+const IDH='ID (jangan diubah)';
+const FIX={
+ 'Produk':{table:'products',nameCol:'Nama Produk',cols:[['Kode','code','t'],['Nama Produk','name','t',['Nama']],['Kategori','category','t'],['Jenis','type','jenis'],['Dapur','kitchen','t'],['Harga','price_dinein','n',['Harga Dine In','Harga Jual']],['Harga GoFood','price_gofood','n'],['Harga GrabFood','price_grabfood','n'],['Harga ShopeeFood','price_shopeefood','n'],['Stok Minimum','min_stock','n',['Stok Min']],['Tersedia','available','b']],
+   exp:r=>({[IDH]:r.id,'Kode':r.code||'','Nama Produk':r.name,'Kategori':r.category||'','Jenis':r.type||'','Dapur':r.kitchen||'','Harga':Number(r.price_dinein||0),'Harga GoFood':Number(r.price_gofood||0),'Harga GrabFood':Number(r.price_grabfood||0),'Harga ShopeeFood':Number(r.price_shopeefood||0),'Stok Minimum':Number(r.min_stock||0),'Tersedia':r.available===false?'Tidak':'Ya','Stok Saat Ini (info, tidak diimpor)':Number(r.stock||0)})},
+ 'Bahan Baku':{table:'raw_materials',nameCol:'Nama Bahan Baku',cols:[['Kode','code','t'],['Nama Bahan Baku','name','t',['Nama Bahan','Nama']],['Kategori','category','t'],['Kelompok','kelompok','kel'],['Satuan Beli','unit_buy','t',['Unit Beli']],['Satuan Pakai','unit_use','t',['Unit Pakai']],['Konversi (1 Satuan Beli = … Satuan Pakai)','conversion','n',['Konversi']],['Harga Beli (per Satuan Beli)','_price','price',['Harga Beli','Harga']],['Stok Minimum (Satuan Pakai)','min_stock','n',['Stok Minimum','Stok Min']]],
+   exp:r=>({[IDH]:r.id,'Kode':r.code||'','Nama Bahan Baku':r.name,'Kategori':r.category||'','Kelompok':r.kelompok||'Makanan','Satuan Beli':r.unit_buy||'','Satuan Pakai':r.unit_use||'','Konversi (1 Satuan Beli = … Satuan Pakai)':Number(r.conversion||1),'Harga Beli (per Satuan Beli)':Math.round(Number(r.avg_cost||0)*Number(r.conversion||1)*100)/100,'Stok Minimum (Satuan Pakai)':Number(r.min_stock||0),'Stok Saat Ini (info, tidak diimpor)':Number(r.stock||0)})},
+ 'Bumbu':{table:'seasonings',nameCol:'Nama Bumbu',cols:[['Kode','code','t'],['Nama Bumbu','name','t',['Nama']],['Kelompok','kelompok','kel'],['Satuan','unit','t',['Unit','Satuan Pakai']],['Harga Beli (per Satuan)','avg_cost','n',['Harga Beli','Harga']],['Hasil Resep (satuan)','yield_qty','n'],['Stok Minimum (Satuan)','min_stock','n',['Stok Minimum','Stok Min']],['Catatan','note','t']],
+   exp:r=>({[IDH]:r.id,'Kode':r.code||'','Nama Bumbu':r.name,'Kelompok':r.kelompok||'Makanan','Satuan':r.unit||'','Harga Beli (per Satuan)':Math.round(Number(r.avg_cost||0)*100)/100,'Harga Terakhir (info, tidak diimpor)':Math.round(Number(r.last_cost||0)*100)/100,'Hasil Resep (satuan)':Number(r.yield_qty||1),'Stok Minimum (Satuan)':Number(r.min_stock||0),'Catatan':r.note||'','Stok Saat Ini (info, tidak diimpor)':Number(r.stock||0)})}
+};
+function viewDataExcel(){
+  const c=document.getElementById('content');
+  if(ME.role!=='owner'){ c.innerHTML='<div class="empty">Menu ini khusus Owner.</div>'; return; }
+  c.innerHTML=`<div class="pagehead"><h2>Data Excel</h2></div>
+   <div class="panel" style="padding:18px;margin-bottom:14px"><h3 style="margin-top:0">1. Ekspor data</h3>
+     <p style="margin:4px 0 12px;color:var(--muted);font-size:13px">Unduh data yang sudah ada (lengkap dengan kolom ID). File ini dipakai untuk perbaikan di langkah 2.</p>
+     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="dxExport(['Produk'])">Produk</button><button class="btn" onclick="dxExport(['Bahan Baku'])">Bahan Baku</button><button class="btn" onclick="dxExport(['Bumbu'])">Bumbu</button><button class="btn sec" onclick="dxExport(['Produk','Bahan Baku','Bumbu'])">Semua (3 sheet)</button></div><div id="dx-exp" class="msg"></div></div>
+   <div class="panel" style="padding:18px;margin-bottom:14px"><h3 style="margin-top:0">2. Perbaikan data yang sudah ada</h3>
+     <p style="margin:4px 0 12px;color:var(--muted);font-size:13px">Edit file hasil ekspor, lalu unggah di sini. Baris dicocokkan lewat <b>ID</b> (cadangan: Kode, lalu Nama). Sel <b>kosong = tidak diubah</b>. Hanya kolom yang berubah yang ditulis, dan semua perubahan ditampilkan dulu sebelum disimpan. <b>Stok tidak ikut diimpor</b> — koreksi stok lewat Stok Opname supaya tercatat.</p>
+     <input type="file" id="fx-file" accept=".xlsx,.xls" onchange="dxFixRead(event)"><div id="fx-prev" style="margin-top:14px"></div></div>
+   <div class="panel" style="padding:18px"><h3 style="margin-top:0">3. Tambah item baru</h3>
+     <p style="margin:4px 0 12px;color:var(--muted);font-size:13px">Unduh template kosong, isi, lalu unggah. Hanya <b>menambah</b>: baris yang Kode atau Namanya sudah ada akan dilewati (tidak menimpa data lama).</p>
+     <button class="btn sec" onclick="dxTemplate()">Unduh template item baru</button>
+     <div style="margin-top:12px"><input type="file" id="nw-file" accept=".xlsx,.xls" onchange="dxNewRead(event)"></div><div id="nw-prev" style="margin-top:14px"></div></div>`;
+}
+async function dxExport(list){
+  const box=document.getElementById('dx-exp'); box.className='msg'; box.textContent='Mengambil data...';
+  const sheets={};
+  for(const n of list){ const {data,error}=await sb.from(FIX[n].table).select('*').order('name').range(0,4999); if(error){box.className='msg err';box.textContent='Gagal: '+error.message;return;} sheets[n]=(data||[]).map(FIX[n].exp); if(!sheets[n].length) sheets[n]=[{[IDH]:''}]; }
+  xlsxDownload('Data_71Kitchen_'+(list.length>1?'Semua':list[0].replace(/ /g,''))+'_'+new Date().toISOString().slice(0,10)+'.xlsx',sheets);
+  box.className='msg ok'; box.textContent='File diunduh.';
+}
+function dxTemplate(){
+  xlsxDownload('Template_Item_Baru_71Kitchen.xlsx',{
+   'Petunjuk':[['Template item baru 71 Kitchen'],['Isi di sheet Produk / Bahan Baku / Bumbu (judul kolom jangan diubah). Sheet yang tidak dipakai biarkan kosong.'],['Kode boleh dikosongkan; bila diisi harus unik.'],['Baris yang Kode atau Namanya sudah ada akan dilewati.'],['Jenis produk: Jadi / Resep / Bundling. Kelompok: Makanan / Minuman / Umum. Tersedia: Ya / Tidak.'],['Resep menu & isi paket diatur lewat tombol Komposisi di menu Produk setelah impor.']],
+   'Produk':[['Kode','Nama Produk','Kategori','Jenis','Dapur','Harga','Harga GoFood','Harga GrabFood','Harga ShopeeFood','Stok Awal','Stok Minimum','Tersedia']],
+   'Bahan Baku':[['Kode','Nama Bahan Baku','Kategori','Kelompok','Satuan Beli','Satuan Pakai','Konversi (1 Satuan Beli = … Satuan Pakai)','Harga Beli (per Satuan Beli)','Stok Awal (Satuan Pakai)','Stok Minimum (Satuan Pakai)']],
+   'Bumbu':[['Kode','Nama Bumbu','Kelompok','Satuan','Harga Beli (per Satuan)','Stok Awal (Satuan)','Stok Minimum (Satuan)','Catatan']]});
+}
+let FIXPLAN=null;
+function dxVal(kind,raw,row,spec){
+  // return {v} bila ada nilai valid, {skip:true} bila kosong, {err} bila salah
+  if(raw===undefined||raw===null||String(raw).trim()==='') return {skip:true};
+  if(kind==='t'){ const t=String(raw).trim(); return {v:t==='-'?null:t}; }
+  if(kind==='n'||kind==='price'){ const n=pnum(raw); if(n===null)return {skip:true}; if(isNaN(n))return {err:'bukan angka: '+raw}; return {v:n}; }
+  if(kind==='b'){ const t=String(raw).trim().toLowerCase(); return {v:!['tidak','no','false','0','n'].includes(t)}; }
+  if(kind==='kel'){ const k=normKel(raw); return k?{v:k}:{err:'kelompok tidak dikenal: '+raw}; }
+  if(kind==='jenis'){ const t=String(raw).trim().toLowerCase(); const m={jadi:'Jadi',resep:'Resep',bundling:'Bundling'}[t]; return m?{v:m}:{err:'jenis harus Jadi/Resep/Bundling: '+raw}; }
+}
+function dxFixRead(ev){
+  const file=ev.target.files[0]; if(!file)return; const prev=document.getElementById('fx-prev'); prev.innerHTML='<div class="empty">Memeriksa file...</div>';
   const rd=new FileReader();
   rd.onload=async e=>{
-    const wb=XLSX.read(e.target.result,{type:'array'}); IMP={};
-    const prev=document.getElementById('imp-preview'); prev.innerHTML='<div class="empty">Memeriksa data...</div>';
-    let html='';
-    const sheetByNorm={}; wb.SheetNames.forEach(sn=>sheetByNorm[nkey(sn)]=sn);
-    for(const sheet of Object.keys(IMPMAP)){
-      const actual=sheetByNorm[nkey(sheet)]; if(!actual)continue;
+    try{
+    const wb=XLSX.read(e.target.result,{type:'array'}); const byNorm={}; wb.SheetNames.forEach(sn=>byNorm[nkey(sn)]=sn);
+    FIXPLAN=[]; let html='', any=false;
+    for(const sheet of Object.keys(FIX)){
+      const actual=byNorm[nkey(sheet)]; if(!actual)continue; const F=FIX[sheet];
       const rows=XLSX.utils.sheet_to_json(wb.Sheets[actual],{defval:''}).filter(r=>Object.values(r).join('').trim()!=='');
-      const recs=rows.map(IMPMAP[sheet].map).filter(x=>x.name&&String(x.name).trim()!=='');
-      if(rows.length && !recs.length){
-        const heads=Object.keys(rows[0]||{});
-        html+=`<div style="margin-bottom:10px;padding:10px 12px;border:1px solid var(--danger);border-radius:8px;background:#fdecec">
-          <b>${sheet}</b>: ${rows.length} baris terbaca, tapi kolom <b>Nama</b> tidak ditemukan — jadi tidak ada yang bisa diimpor.
-          <div style="font-size:12px;margin-top:4px">Kolom yang terbaca di baris pertama: <b>${heads.length?heads.map(esc).join(', '):'(kosong)'}</b>.<br>Pastikan <u>baris pertama</u> berisi judul kolom (mis. <b>Nama Produk</b>, <b>Harga</b>), bukan baris kosong atau judul besar.</div></div>`;
-        continue;
-      }
-      const table=IMPMAP[sheet].table; IMP[sheet]={table,recs};
-      const codes=recs.map(r=>r.code).filter(Boolean); const exMap={};
-      if(codes.length){ const {data}=await sb.from(table).select('code,name').in('code',codes); (data||[]).forEach(x=>exMap[x.code]=x.name); }
-      let nw=0,upd=0,noCode=0; const coll=[];
-      recs.forEach(r=>{
-        if(!r.code){ noCode++; nw++; return; }
-        if(exMap[r.code]===undefined){ nw++; }
-        else if(String(exMap[r.code]).trim().toLowerCase()===String(r.name).trim().toLowerCase()){ upd++; }
-        else { coll.push({code:r.code,old:exMap[r.code],neu:r.name}); }
+      if(!rows.length)continue; any=true;
+      const {data:db}=await sb.from(F.table).select('*').range(0,4999); const byId={},byCode={},byName={};
+      (db||[]).forEach(r=>{byId[r.id]=r; if(r.code)byCode[String(r.code).trim().toLowerCase()]=r; byName[String(r.name).trim().toLowerCase()]=r;});
+      const plan={sheet,table:F.table,changes:[],same:0,missing:[],errors:[]};
+      rows.forEach((r,idx)=>{
+        const id=String(G(r,IDH,'ID')||'').trim(), code=String(G(r,'Kode')||'').trim().toLowerCase(), nm=String(G(r,F.nameCol,'Nama')||'').trim().toLowerCase();
+        let rec=id?byId[id]:null, via='ID'; if(!rec&&code){rec=byCode[code];via='Kode';} if(!rec&&!id&&nm){rec=byName[nm];via='Nama';}
+        const label=(G(r,F.nameCol,'Nama')||G(r,'Kode')||('baris '+(idx+2)));
+        if(!rec){ plan.missing.push(String(label)); return; }
+        const patch={}, ch=[]; let bad=false;
+        const conv0=Number(rec.conversion||1);
+        // konversi dulu (dibutuhkan harga beli)
+        let convNew=conv0;
+        F.cols.forEach(([hdr,key,kind,alts])=>{
+          if(key==='_price')return;
+          const res=dxVal(kind,G(r,hdr,...(alts||[])),r,F); if(res.skip)return; if(res.err){plan.errors.push(label+' — '+hdr+': '+res.err);bad=true;return;}
+          let nv=res.v, ov=rec[key];
+          if(key==='conversion'){ if(!(nv>0)){plan.errors.push(label+' — Konversi harus > 0');bad=true;return;} convNew=nv; }
+          if(key==='yield_qty'&&!(nv>0)){plan.errors.push(label+' — Hasil Resep harus > 0');bad=true;return;}
+          let same; if(typeof nv==='number') same=Math.abs(Number(ov||0)-nv)<0.005; else if(typeof nv==='boolean') same=(ov!==false)===nv; else same=String(ov==null?'':ov).trim()===String(nv==null?'':nv).trim();
+          if(via!=='ID'&&key==='name'&&same){} 
+          if(!same){ patch[key]=nv; ch.push({l:hdr.replace(/ \(.*$/,''),o:(ov==null||ov==='')?'(kosong)':(typeof ov==='boolean'?(ov?'Ya':'Tidak'):ov),n:nv==null?'(kosong)':(typeof nv==='boolean'?(nv?'Ya':'Tidak'):nv)}); }
+        });
+        const pc=F.cols.find(c=>c[1]==='_price');
+        if(pc&&!bad){ const res=dxVal('price',G(r,pc[0],...(pc[3]||[])),r,F); if(res.err){plan.errors.push(label+' — Harga: '+res.err);bad=true;} else if(!res.skip){ const oldP=Number(rec.avg_cost||0)*conv0; if(Math.abs(oldP-res.v)>=0.01||convNew!==conv0){ if(Math.abs(oldP-res.v)>=0.01||convNew!==conv0){ if(Math.abs(oldP-res.v)>=0.01){ patch.avg_cost=res.v/convNew; ch.push({l:'Harga Beli',o:Math.round(oldP*100)/100,n:res.v}); } } } } }
+        if(bad)return;
+        if(!Object.keys(patch).length){ plan.same++; return; }
+        plan.changes.push({id:rec.id,name:rec.name,via,patch,ch});
       });
-      html+=`<div style="margin-bottom:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px">
-        <b>${sheet}</b> — ${recs.length} baris: <span style="color:var(--teal)">${nw} baru</span>${upd?` · ${upd} diperbarui (stok ditimpa)`:''}${coll.length?` · <span style="color:var(--danger)">${coll.length} kode bentrok</span>`:''}
-        ${noCode?`<div style="font-size:12px;color:#9a5b1e;margin-top:4px">${noCode} baris tanpa Kode → dianggap item baru (bisa menduplikat bila diimpor ulang). Sebaiknya isi Kode.</div>`:''}
-        ${coll.length?`<div style="font-size:12px;color:var(--danger);margin-top:6px"><b>⚠ Kode bentrok — item dengan nama berbeda akan DIGANTI (data lama hilang):</b><br>${coll.map(c=>`• ${esc(c.code)}: "${esc(c.old)}" → "${esc(c.neu)}"`).join('<br>')}<br>Kalau ini item berbeda, ganti Kode-nya dulu di file.</div>`:''}
-      </div>`;
+      FIXPLAN.push(plan);
+      html+=`<div style="margin-bottom:12px;padding:12px;border:1px solid var(--line);border-radius:8px"><b>${sheet}</b> — ${rows.length} baris: <span style="color:var(--teal)"><b>${plan.changes.length} berubah</b></span> · ${plan.same} tanpa perubahan${plan.missing.length?` · <span style="color:var(--warn)">${plan.missing.length} tidak ditemukan</span>`:''}${plan.errors.length?` · <span style="color:var(--danger)">${plan.errors.length} salah isi</span>`:''}
+       ${plan.changes.slice(0,150).map(c=>`<div style="font-size:12px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)"><b>${esc(c.name)}</b>${c.via!=='ID'?` <span class="pill warn" style="font-size:10px">cocok via ${c.via}</span>`:''}<br>${c.ch.map(x=>`${esc(x.l)}: <span style="color:var(--muted)">${esc(String(x.o))}</span> → <b>${esc(String(x.n))}</b>`).join(' · ')}</div>`).join('')}
+       ${plan.changes.length>150?`<div style="font-size:12px;color:var(--muted);margin-top:6px">… dan ${plan.changes.length-150} perubahan lain (tetap ikut disimpan)</div>`:''}
+       ${plan.missing.length?`<div style="font-size:12px;color:var(--warn);margin-top:8px">Tidak ditemukan di database (dilewati; pakai bagian 3 untuk item baru): ${plan.missing.slice(0,30).map(esc).join(', ')}${plan.missing.length>30?' …':''}</div>`:''}
+       ${plan.errors.length?`<div style="font-size:12px;color:var(--danger);margin-top:8px">Baris berikut dilewati karena salah isi:<br>${plan.errors.slice(0,30).map(x=>'• '+esc(x)).join('<br>')}</div>`:''}</div>`;
     }
-    if(!Object.keys(IMP).length){
-      if(html){ prev.innerHTML=html; }
-      else { prev.innerHTML=`<div class="empty">Tidak ada sheet yang cocok. Sheet di file: <b>${wb.SheetNames.map(esc).join(', ')||'(tidak ada)'}</b>.<br>Nama tab sheet harus salah satu: <b>Produk</b>, <b>Bahan Baku</b>, <b>Bumbu</b>, atau <b>Aset</b>.</div>`; }
-      return;
-    }
-    html+=`<div id="imp-msg" class="msg"></div><button class="btn" onclick="runImport()">Impor sekarang</button>`;
+    if(!any){ prev.innerHTML=`<div class="empty">Tidak ada sheet yang cocok. Nama sheet harus <b>Produk</b>, <b>Bahan Baku</b>, atau <b>Bumbu</b>. Sheet di file: <b>${wb.SheetNames.map(esc).join(', ')}</b></div>`; return; }
+    const total=FIXPLAN.reduce((a,p)=>a+p.changes.length,0);
+    html+= total?`<div id="fx-msg" class="msg"></div><button class="btn" onclick="dxFixApply()">Simpan ${total} perubahan</button>`:'<div class="empty">Tidak ada perubahan yang perlu disimpan.</div>';
     prev.innerHTML=html;
+    }catch(err){ prev.innerHTML='<div class="msg err">Gagal membaca file: '+esc(err.message)+'</div>'; }
   };
   rd.readAsArrayBuffer(file);
 }
-async function runImport(){
-  msg('imp-msg','Mengimpor...','');
-  let ok=0; const failRows=[];
-  for(const sheet of Object.keys(IMP)){
-    const {table,recs}=IMP[sheet]; if(!recs.length)continue;
-    for(const [batch,useCode] of [[recs.filter(r=>r.code),true],[recs.filter(r=>!r.code),false]]){
-      if(!batch.length)continue;
-      const res=useCode? await sb.from(table).upsert(batch,{onConflict:'code'}) : await sb.from(table).insert(batch);
-      if(!res.error){ ok+=batch.length; continue; }
-      for(const r of batch){
-        const rr=useCode? await sb.from(table).upsert([r],{onConflict:'code'}) : await sb.from(table).insert([r]);
-        if(rr.error) failRows.push({sheet,code:r.code||'-',name:r.name||'(tanpa nama)',msg:rr.error.message});
-        else ok++;
-      }
+async function dxFixApply(){
+  if(!FIXPLAN)return; if(!confirm('Simpan semua perubahan ini ke database?'))return;
+  const box=document.getElementById('fx-msg'); let ok=0; const fails=[]; const tot=FIXPLAN.reduce((a,p)=>a+p.changes.length,0);
+  for(const p of FIXPLAN) for(const c of p.changes){
+    box.className='msg'; box.textContent='Menyimpan '+(ok+fails.length+1)+' / '+tot+'...';
+    const {error}=await sb.from(p.table).update(c.patch).eq('id',c.id);
+    if(error) fails.push(`[${p.sheet}] ${c.name}: ${error.message}`); else ok++;
+  }
+  if(fails.length){ box.className='msg err'; box.innerHTML=`Tersimpan ${ok}. <b>${fails.length} gagal:</b><br>${fails.slice(0,40).map(esc).join('<br>')}`; }
+  else { box.className='msg ok'; box.textContent=`Berhasil menyimpan ${ok} perubahan.`; FIXPLAN=null; }
+}
+let NEWPLAN=null;
+function dxNewRead(ev){
+  const file=ev.target.files[0]; if(!file)return; const prev=document.getElementById('nw-prev'); prev.innerHTML='<div class="empty">Memeriksa file...</div>';
+  const rd=new FileReader();
+  rd.onload=async e=>{
+    try{
+    const wb=XLSX.read(e.target.result,{type:'array'}); const byNorm={}; wb.SheetNames.forEach(sn=>byNorm[nkey(sn)]=sn);
+    NEWPLAN=[]; let html='',any=false;
+    for(const sheet of ['Produk','Bahan Baku','Bumbu','Aset']){
+      const actual=byNorm[nkey(sheet)]; if(!actual)continue;
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets[actual],{defval:''}).filter(r=>Object.values(r).join('').trim()!=='');
+      if(!rows.length)continue; any=true;
+      const M=IMPMAP[sheet]; const recs=rows.map(M.map).filter(x=>x.name&&String(x.name).trim()!=='');
+      const {data:db}=await sb.from(M.table).select('code,name').range(0,4999);
+      const codes=new Set((db||[]).map(x=>String(x.code||'').trim().toLowerCase()).filter(Boolean)), names=new Set((db||[]).map(x=>String(x.name).trim().toLowerCase()));
+      const add=[],skip=[],seen=new Set();
+      recs.forEach(r=>{ const c=String(r.code||'').trim().toLowerCase(), n=String(r.name).trim().toLowerCase();
+        if((c&&codes.has(c))||names.has(n)||seen.has('n:'+n)||(c&&seen.has('c:'+c))){ skip.push(r.name); return; }
+        seen.add('n:'+n); if(c)seen.add('c:'+c); if(!r.code)delete r.code; add.push(r); });
+      NEWPLAN.push({sheet,table:M.table,add,skip});
+      html+=`<div style="margin-bottom:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px"><b>${sheet}</b> — ${rows.length} baris: <span style="color:var(--teal)"><b>${add.length} akan ditambah</b></span>${skip.length?` · <span style="color:var(--warn)">${skip.length} dilewati (sudah ada / dobel)</span>`:''}
+        ${add.length?`<div style="font-size:12px;margin-top:6px;color:var(--muted)">${add.slice(0,40).map(x=>esc(x.name)).join(', ')}${add.length>40?' …':''}</div>`:''}
+        ${skip.length?`<div style="font-size:12px;margin-top:4px;color:var(--warn)">Dilewati: ${skip.slice(0,30).map(esc).join(', ')}${skip.length>30?' …':''}</div>`:''}</div>`;
     }
-  }
-  const box=document.getElementById('imp-msg');
-  if(failRows.length){
-    const shown=failRows.slice(0,50).map(f=>`• [${esc(f.sheet)}] Kode ${esc(f.code)} — ${esc(f.name)}: ${esc(f.msg)}`).join('<br>');
-    box.className='msg err';
-    box.innerHTML=`Berhasil ${ok} baris. <b>${failRows.length} baris GAGAL:</b><br>${shown}${failRows.length>50?`<br>… dan ${failRows.length-50} lainnya`:''}`;
-  } else {
-    box.className='msg ok'; box.textContent=`Berhasil mengimpor/memperbarui ${ok} baris.`;
-  }
+    if(!any){ prev.innerHTML='<div class="empty">Tidak ada sheet berisi data. Gunakan template dari tombol di atas.</div>'; return; }
+    const total=NEWPLAN.reduce((a,p)=>a+p.add.length,0);
+    html+= total?`<div id="nw-msg" class="msg"></div><button class="btn" onclick="dxNewApply()">Tambahkan ${total} item</button>`:'<div class="empty">Tidak ada item baru untuk ditambahkan.</div>';
+    prev.innerHTML=html;
+    }catch(err){ prev.innerHTML='<div class="msg err">Gagal membaca file: '+esc(err.message)+'</div>'; }
+  };
+  rd.readAsArrayBuffer(file);
+}
+async function dxNewApply(){
+  if(!NEWPLAN)return; const box=document.getElementById('nw-msg'); let ok=0; const fails=[]; box.className='msg'; box.textContent='Menambahkan...';
+  for(const p of NEWPLAN){ if(!p.add.length)continue;
+    const res=await sb.from(p.table).insert(p.add);
+    if(!res.error){ ok+=p.add.length; continue; }
+    for(const r of p.add){ const rr=await sb.from(p.table).insert([r]); if(rr.error)fails.push(`[${p.sheet}] ${r.name}: ${rr.error.message}`); else ok++; } }
+  if(fails.length){ box.className='msg err'; box.innerHTML=`Ditambahkan ${ok}. <b>${fails.length} gagal:</b><br>${fails.slice(0,40).map(esc).join('<br>')}`; }
+  else { box.className='msg ok'; box.textContent=`Berhasil menambahkan ${ok} item.`; NEWPLAN=null; }
 }
 
 /* ---------- Pengaturan ---------- */
@@ -732,6 +991,14 @@ async function saveSettings(){
 /* ==================== KASIR / POS ==================== */
 let POS={products:[],items:[],orderId:null,order:null,member:null,cat:'all',pay:null,cats:['all']};
 let POSBUSY=false;
+// --- Sinkron pesanan di latar belakang (UI langsung berubah, server menyusul berurutan) ---
+let POSQ=Promise.resolve(), POSFAIL=false;
+function posSync(fn){ POSQ=POSQ.then(fn).catch(e=>{console.error(e);posSyncFail(e&&e.message);}); return POSQ; }
+async function posFlush(){ try{ await POSQ; }catch(e){} }
+function posSyncFail(m){ if(POSFAIL)return; POSFAIL=true;
+  alert('Koneksi bermasalah, perubahan terakhir mungkin belum tersimpan'+(m?(' ('+m+')'):'')+'. Pesanan akan dimuat ulang dari server — cek isinya.');
+  posFlush().then(()=>POS.orderId?posSelectOrder(POS.orderId):null).finally(()=>{POSFAIL=false;}); }
+const posUUID=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16);});
 async function busyRun(fn){ if(POSBUSY) return; POSBUSY=true; try{ await fn(); } finally { POSBUSY=false; } }
 let PROMOS=[];
 const CHANNELS=[
@@ -817,6 +1084,7 @@ async function posCreateOrder(){
   closeModal(); renderPosOpen(); renderPosGrid(); renderPosOrder();
 }
 async function posSelectOrder(id){
+  await posFlush();
   const {data:o}=await sb.from('orders').select('*, member:members(id,name,phone,points,tier:membership_tiers(discount_pct,name))').eq('id',id).single();
   POS.orderId=id; POS.order=o; POS.member=o.member||null;
   const {data:items}=await sb.from('order_items').select('*').eq('order_id',id).order('id');
@@ -836,25 +1104,27 @@ function renderPosGrid(){
       <div style="font-weight:600;font-size:13px">${esc(p.name)}</div><div style="color:var(--muted);font-size:12px;margin-top:2px">${rp(prodPrice(p,st))}${avail?'':' · habis'}</div></button>`;
   }).join('')||'<div class="empty" style="grid-column:1/-1">Tidak ada produk di kategori ini.</div>';
 }
-async function posAdd(pid){
-  const p=POS.products.find(x=>x.id===pid);
+function posAdd(pid){
+  const p=POS.products.find(x=>x.id===pid); if(!p||!POS.orderId)return;
   const ex=POS.items.find(i=>i.product_id===pid && !i.sent);
-  if(ex){ ex.qty=Number(ex.qty)+1; await sb.from('order_items').update({qty:ex.qty}).eq('id',ex.id); }
-  else{ const {data,error}=await sb.from('order_items').insert({order_id:POS.orderId,product_id:pid,qty:1,kitchen:p.kitchen||null}).select().single();
-    if(error){ alert('Gagal: '+error.message); return; } POS.items.push(data); }
+  if(ex){ ex.qty=Number(ex.qty)+1; const id=ex.id,q=ex.qty;
+    posSync(async()=>{ const {error}=await sb.from('order_items').update({qty:q}).eq('id',id); if(error)throw error; }); }
+  else{ const row={id:posUUID(),order_id:POS.orderId,product_id:pid,qty:1,kitchen:p.kitchen||null};
+    POS.items.push(Object.assign({sent:false,takeaway:false},row));
+    posSync(async()=>{ const {error}=await sb.from('order_items').insert(row); if(error)throw error; }); }
   renderPosOrder();
 }
-async function posToggleTA(id){
+function posToggleTA(id){
   const i=POS.items.find(x=>x.id===id); if(!i||i.sent)return;
-  i.takeaway=!i.takeaway;
-  await sb.from('order_items').update({takeaway:i.takeaway}).eq('id',id);
+  i.takeaway=!i.takeaway; const v=i.takeaway;
+  posSync(async()=>{ const {error}=await sb.from('order_items').update({takeaway:v}).eq('id',id); if(error)throw error; });
   renderPosOrder();
 }
-async function posQty(id,d){
+function posQty(id,d){
   const i=POS.items.find(x=>x.id===id); if(!i||i.sent)return;
   const q=Number(i.qty)+d;
-  if(q<=0){ await sb.from('order_items').delete().eq('id',id); POS.items=POS.items.filter(x=>x.id!==id); }
-  else{ i.qty=q; await sb.from('order_items').update({qty:q}).eq('id',id); }
+  if(q<=0){ POS.items=POS.items.filter(x=>x.id!==id); posSync(async()=>{ const {error}=await sb.from('order_items').delete().eq('id',id); if(error)throw error; }); }
+  else{ i.qty=q; posSync(async()=>{ const {error}=await sb.from('order_items').update({qty:q}).eq('id',id); if(error)throw error; }); }
   renderPosOrder();
 }
 function computeTotals(opts){
@@ -922,6 +1192,7 @@ function renderPosOrder(){
      <button class="btn ghost sm" style="width:100%;margin-top:8px" onclick="posPrintOrder()">Cetak nota pesanan</button>`;
 }
 async function posSendKitchen(){
+  await posFlush();
   const unsent=POS.items.filter(i=>!i.sent);
   if(!unsent.length){ alert('Tidak ada item baru untuk dikirim.'); return; }
   const {data,error}=await sb.rpc('create_kitchen_tickets',{p_order:POS.orderId});
@@ -1062,6 +1333,7 @@ function renderPay(){
     <button class="btn" onclick="busyRun(posConfirmPay)" ${(!online&&paid<t.total)?'disabled':''}>Selesaikan & Bayar</button></div>`;
 }
 async function posConfirmPay(){
+  await posFlush();
   if(!(await ensureShiftOpen())){ msg('pay-msg','Shift sudah ditutup (mungkin oleh manager). Buka shift baru sebelum melanjutkan transaksi.','err'); return; }
   const o=POS.order, online=isOnlineType(o.sales_type);
   const t=computeTotals({voucher:POS.pay.voucher,pointsRedeem:POS.pay.pointsRedeem,delivFee:POS.pay.delivFee});
@@ -1507,7 +1779,7 @@ async function opReject(id){ const {error}=await sb.from('stock_opnames').update
 /* ----- Kas ----- */
 async function viewCash(){
   await s3load(['acct']);
-  const cards=S3.acct.map(a=>`<div class="stat"><div class="lbl">${esc(a.name)}</div><div class="val">${rp(a.balance)}</div></div>`).join('');
+  const cards=S3.acct.map(a=>`<div class="stat"><div class="lbl">${esc(a.name)}</div><div class="val">${rp(a.balance)}</div><button class="btn sec sm" style="margin-top:8px" onclick="viewCashHist('${a.id}')">Riwayat</button></div>`).join('');
   document.getElementById('content').innerHTML=`<div class="pagehead"><h2>Kas</h2><div style="display:flex;gap:8px;flex-wrap:wrap">
      <button class="btn sec" onclick="cashIn()">Terima dana</button><button class="btn" onclick="cashTransferM()">Transfer / Setor</button></div></div>
    <div class="cards">${cards}</div>
@@ -1530,6 +1802,53 @@ async function viewCash(){
   document.getElementById('mov-tbl').innerHTML=(!mv||!mv.length)?'<div class="empty">Belum ada mutasi.</div>':
    `<table><thead><tr><th>Waktu</th><th>Akun</th><th>Arah</th><th class="num">Jumlah</th><th>Keterangan</th></tr></thead><tbody>`+
    mv.map(m=>`<tr><td>${new Date(m.created_at).toLocaleString('id-ID')}</td><td>${esc(m.account?m.account.name:'')}</td><td>${m.direction==='in'?'Masuk':'Keluar'}</td><td class="num">${rp(m.amount)}</td><td>${esc(m.reason||'')}</td></tr>`).join('')+'</tbody></table>';
+}
+let CH={acct:null,rows:[],sum:null};
+const _ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+async function viewCashHist(id){
+  await s3load(['acct']);
+  CH.acct=S3.acct.find(a=>a.id===id); if(!CH.acct){viewCash();return;}
+  const n=new Date(), f=_ymd(new Date(n.getFullYear(),n.getMonth(),1)), t=_ymd(n);
+  document.getElementById('content').innerHTML=`<div class="pagehead"><h2>Riwayat — ${esc(CH.acct.name)}</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" onclick="viewCash()">← Kembali</button><button class="btn sec" onclick="cashHistXlsx()">Unduh Excel</button></div></div>
+   <div class="panel" style="padding:12px 16px;margin-bottom:12px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <input type="date" id="ch_from" value="${f}" style="width:auto"><span>–</span><input type="date" id="ch_to" value="${t}" style="width:auto">
+    <select id="ch_dir" style="width:auto" onchange="cashHistRender()"><option value="">Masuk & Keluar</option><option value="in">Hanya Masuk</option><option value="out">Hanya Keluar</option></select>
+    <input id="ch_q" placeholder="Cari keterangan..." style="max-width:190px" oninput="cashHistRender()">
+    <button class="btn" onclick="cashHistLoad()">Tampilkan</button></div></div>
+   <div class="cards" id="ch-sum"></div><div class="panel" id="ch-list"><div class="empty">Memuat...</div></div>`;
+  cashHistLoad();
+}
+async function cashHistLoad(){
+  const f=document.getElementById('ch_from').value, t=document.getElementById('ch_to').value;
+  const list=document.getElementById('ch-list'); list.innerHTML='<div class="empty">Memuat...</div>';
+  const fromD=new Date(f+'T00:00:00'), toD=new Date(t+'T23:59:59.999');
+  const {data,error}=await sb.from('cash_movements').select('id,direction,amount,reason,created_at,by:created_by(username)').eq('account_id',CH.acct.id).gte('created_at',fromD.toISOString()).order('created_at',{ascending:false}).limit(5000);
+  if(error){ list.innerHTML='<div class="empty">Gagal memuat: '+esc(error.message)+'</div>'; return; }
+  const sg=m=>(m.direction==='in'?1:-1)*Number(m.amount);
+  const all=data||[], after=all.filter(m=>new Date(m.created_at)>toD), inP=all.filter(m=>new Date(m.created_at)<=toD);
+  const closing=Number(CH.acct.balance)-after.reduce((a,m)=>a+sg(m),0);
+  let run=closing; inP.forEach(m=>{m._bal=run; run-=sg(m);});
+  const tin=inP.filter(m=>m.direction==='in').reduce((a,m)=>a+Number(m.amount),0), tout=inP.filter(m=>m.direction==='out').reduce((a,m)=>a+Number(m.amount),0);
+  CH.rows=inP; CH.sum={opening:run,tin,tout,closing,from:f,to:t};
+  document.getElementById('ch-sum').innerHTML=
+    `<div class="stat"><div class="lbl">Saldo awal</div><div class="val">${rp(run)}</div></div>
+     <div class="stat"><div class="lbl">Total masuk</div><div class="val" style="color:var(--ok)">+ ${rp(tin)}</div></div>
+     <div class="stat"><div class="lbl">Total keluar</div><div class="val" style="color:var(--danger)">− ${rp(tout)}</div></div>
+     <div class="stat"><div class="lbl">Saldo akhir</div><div class="val">${rp(closing)}</div></div>`;
+  cashHistRender();
+}
+function cashHistRender(){
+  const list=document.getElementById('ch-list'); if(!list)return;
+  const d=document.getElementById('ch_dir').value, q=(document.getElementById('ch_q').value||'').trim().toLowerCase();
+  const rows=CH.rows.filter(m=>(!d||m.direction===d)&&(!q||(m.reason||'').toLowerCase().includes(q)));
+  list.innerHTML=rows.length?rows.map(m=>{const inn=m.direction==='in';
+    return `<div class="lrow"><div class="lmain"><div class="lname">${esc(m.reason||'(tanpa keterangan)')}</div><div class="lmeta">${new Date(m.created_at).toLocaleString('id-ID')}${m.by&&m.by.username?' · '+esc(m.by.username):''}</div></div><div class="lright"><div class="lprice" style="color:${inn?'var(--ok)':'var(--danger)'}">${inn?'+':'−'} ${rp(m.amount)}</div><div style="font-size:11px;color:var(--muted)">saldo ${rp(m._bal)}</div></div></div>`;}).join(''):'<div class="empty">Tidak ada mutasi pada periode/filter ini.</div>';
+}
+function cashHistXlsx(){
+  if(!CH.rows.length){alert('Tidak ada data.');return;}
+  const data=CH.rows.slice().reverse().map(m=>({Waktu:new Date(m.created_at).toLocaleString('id-ID'),Keterangan:m.reason||'',Masuk:m.direction==='in'?Number(m.amount):0,Keluar:m.direction==='out'?Number(m.amount):0,'Saldo Setelah':m._bal,User:(m.by&&m.by.username)||''}));
+  const ws=XLSX.utils.json_to_sheet(data), wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Riwayat');
+  XLSX.writeFile(wb,'Riwayat_'+CH.acct.name.replace(/[^A-Za-z0-9 _-]/g,'')+'_'+CH.sum.from+'_'+CH.sum.to+'.xlsx');
 }
 const tunaiAcct=()=>(S3.acct.find(a=>a.kind==='tunai')||{}).id;
 const opAcct=()=>{const a=S3.acct.find(x=>/operasional/i.test(x.name||''));return a?a.id:tunaiAcct();};
@@ -1829,7 +2148,14 @@ async function viewReport(){
      <button class="btn" onclick="runReport()">Tampilkan</button></div></div><div id="rp-out"><div class="empty">Memuat...</div></div>`;
   runReport();
 }
-let RPTP=[];
+let RPTP=[], RPPB=[];
+function rptBuyFilter(q){
+  const el=document.getElementById('rpt-buy'); if(!el)return;
+  q=(q||'').trim().toLowerCase();
+  const rows=RPPB.filter(p=>p.n.toLowerCase().includes(q));
+  const tot=rows.reduce((a,p)=>a+p.t,0);
+  el.innerHTML=rows.length?rows.map(p=>`<div class="lrow"><div class="lmain"><div class="lname">${esc(p.n)}</div><div class="lmeta">${fmtn(p.q)} ${esc(p.u)} · ${p.c}x beli · rata-rata ${rp(p.q?p.t/p.q:0)}${p.u?'/'+esc(p.u):''}</div></div><div class="lright"><div class="lprice">${rp(p.t)}</div></div></div>`).join('')+(q?`<div class="lrow"><div class="lmain"><div class="lname">Total hasil pencarian</div></div><div class="lright"><div class="lprice">${rp(tot)}</div></div></div>`:''):'<div class="empty">Tidak ada pembelian barang yang cocok.</div>';
+}
 function rptProdFilter(q){
   const el=document.getElementById('rpt-prod'); if(!el)return;
   q=(q||'').trim().toLowerCase();
@@ -1843,10 +2169,16 @@ async function runReport(){
   const inv=(await sb.from('invoices').select('*').eq('status','paid').gte('created_at',A).lte('created_at',B)).data||[];
   const invIds=inv.map(x=>x.id);
   let ii=[]; if(invIds.length) ii=(await sb.from('invoice_items').select('qty,subtotal,name, product:products(name,category)').in('invoice_id',invIds)).data||[];
-  const rawMv=(await sb.from('stock_movements').select('qty_change,unit_cost').eq('reason','sale').eq('item_type','raw').gte('created_at',A).lte('created_at',B)).data||[];
+  const saleMv=(await sb.from('stock_movements').select('item_type,qty_change,unit_cost').eq('reason','sale').gte('created_at',A).lte('created_at',B).range(0,49999)).data||[];
+  const mvCost=t=>saleMv.filter(m=>m.item_type===t).reduce((s,m)=>s+(-Number(m.qty_change))*Number(m.unit_cost||0),0);
   const pur=(await sb.from('purchases').select('id,total,for_catering,supplier:suppliers(name)').eq('status','approved').gte('occurred_at',from).lte('occurred_at',to)).data||[];
   const purIds=pur.map(x=>x.id);
-  let seaPI=[]; if(purIds.length) seaPI=(await sb.from('purchase_items').select('subtotal').eq('item_type','seasoning').in('purchase_id',purIds)).data||[];
+  let allPI=[]; if(purIds.length) allPI=(await sb.from('purchase_items').select('item_type,item_id,qty,subtotal').in('purchase_id',purIds)).data||[];
+  const seaPI=allPI.filter(x=>x.item_type==='seasoning');
+  const nmR=(await sb.from('raw_materials').select('id,name,unit')).data||[], nmS=(await sb.from('seasonings').select('id,name,unit')).data||[], nmP=(await sb.from('products').select('id,name')).data||[];
+  const nmMap={}; nmR.forEach(x=>nmMap['raw'+x.id]=x); nmS.forEach(x=>nmMap['seasoning'+x.id]=x); nmP.forEach(x=>nmMap['product'+x.id]=x);
+  const pbAgg={}; allPI.forEach(x=>{const k=x.item_type+x.item_id; const m=nmMap[k]||{}; if(!pbAgg[k])pbAgg[k]={n:m.name||'(item dihapus)',u:m.unit||'',q:0,t:0,c:0}; pbAgg[k].q+=Number(x.qty)||0; pbAgg[k].t+=Number(x.subtotal)||0; pbAgg[k].c++;});
+  RPPB=Object.values(pbAgg).sort((a,b)=>b.t-a.t);
   const exp=(await sb.from('expenses').select('category,amount,for_catering').eq('status','approved').gte('occurred_at',from).lte('occurred_at',to)).data||[];
   const oi=(await sb.from('other_incomes').select('category,amount,paid,pay_type').eq('status','approved').gte('occurred_at',from).lte('occurred_at',to)).data||[];
   const bk=(await sb.from('bookings').select('total,status').in('status',['settled','done']).gte('event_date',from).lte('event_date',to)).data||[];
@@ -1855,9 +2187,9 @@ async function runReport(){
   const chan={}; inv.forEach(x=>{chan[x.sales_type]=(chan[x.sales_type]||0)+Number(x.total);});
   const bkRev=bk.reduce((s,b)=>s+Number(b.total),0); if(bkRev) chan['booking']=(chan['booking']||0)+bkRev;
   const revenue=Object.values(chan).reduce((s,v)=>s+v,0);
-  const hppRaw=rawMv.reduce((s,m)=>s+(-Number(m.qty_change))*Number(m.unit_cost||0),0);
-  const hppSea=seaPI.reduce((s,p)=>s+Number(p.subtotal||0),0);
-  const grossProfit=revenue-(hppRaw+hppSea);
+  const hppRaw=mvCost('raw'), hppProd=mvCost('product');
+  const hppSea=mvCost('seasoning');
+  const grossProfit=revenue-(hppRaw+hppSea+hppProd);
   const expTotal=exp.reduce((s,e)=>s+Number(e.amount),0);
   const oiTotal=oi.reduce((s,e)=>s+Number(e.amount),0);
   const net=grossProfit+oiTotal-expTotal;
@@ -1883,7 +2215,7 @@ async function runReport(){
     <div style="font-size:12px;color:var(--muted);margin-bottom:2px">Pendapatan per channel</div>`;
   Object.keys(chan).forEach(k=>h+=PL(posTypeLabel(k),chan[k]));
   h+='<hr style="border:none;border-top:1px solid var(--line);margin:8px 0">'+PL('Total Pendapatan',revenue,true)+
-     '<div style="height:8px"></div>'+PL('HPP Bahan Baku (presisi)',hppRaw)+PL('HPP Bumbu (estimasi: pembelian periode)',hppSea)+PL('Laba Kotor',grossProfit,true)+
+     '<div style="height:8px"></div>'+PL('HPP Bahan Baku (presisi)',hppRaw)+PL('HPP Bumbu (presisi)',hppSea)+PL('HPP Produk Jadi (presisi)',hppProd)+PL('Laba Kotor',grossProfit,true)+
      '<div style="height:8px"></div>'+(oiTotal?PL('Pendapatan Lainnya',oiTotal):'')+PL('Beban Operasional',expTotal)+PL('Laba Bersih',net,true)+'</div>';
 
   h+=`<div class="panel" style="margin-bottom:16px"><div style="padding:12px 16px"><h3>Penjualan per Kategori</h3></div>`;
@@ -1895,6 +2227,7 @@ async function runReport(){
 
   h+=`<div class="panel" style="margin-bottom:16px"><div style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3>Penjualan per Produk</h3><input placeholder="Cari produk..." style="max-width:190px" oninput="rptProdFilter(this.value)"></div><div id="rpt-prod"></div></div>`;
 
+  h+=`<div class="panel" style="margin-bottom:16px"><div style="padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3>Pembelian per Barang</h3><input placeholder="Cari barang, mis. daging sapi..." style="max-width:230px" oninput="rptBuyFilter(this.value)"></div><div id="rpt-buy"></div></div>`;
   h+=`<div class="panel" style="margin-bottom:16px"><div style="padding:12px 16px"><h3>Pembelian per Supplier</h3></div>`;
   const supKeys=Object.keys(supAgg).sort((a,b)=>supAgg[b].t-supAgg[a].t);
   if(!supKeys.length) h+='<div class="empty">Tidak ada pembelian disetujui pada periode ini.</div>';
@@ -1923,6 +2256,7 @@ async function runReport(){
     sh.map(s=>`<tr><td>${new Date(s.opened_at).toLocaleString('id-ID')}</td><td class="num">${rp(s.opening_float)}</td><td class="num">${s.closing_count!=null?rp(s.closing_count):'-'}</td><td class="num">${s.variance!=null?rp(s.variance):'-'}</td><td>${statusPill(s.status)}</td></tr>`).join('')+'</tbody></table></div>'; }
   out.innerHTML=h;
   rptProdFilter('');
+  rptBuyFilter('');
 }
 
 /* ==================== BACKUP ==================== */
@@ -2064,6 +2398,7 @@ function posMoveTable(){
    <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn" onclick="posMoveSave()">Simpan</button></div>`);
 }
 async function posMoveSave(){
+  await posFlush();
   const t=document.getElementById('mv_table').value.trim()||null, c=document.getElementById('mv_cust').value.trim()||null;
   await sb.from('orders').update({table_no:t,customer_name:c}).eq('id',POS.orderId);
   POS.order.table_no=t; POS.order.customer_name=c; closeModal(); renderPosOpen(); renderPosOrder();
@@ -2077,6 +2412,7 @@ async function posMerge(){
    <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn" onclick="posMergeSave()">Gabung</button></div>`);
 }
 async function posMergeSave(){
+  await posFlush();
   const target=document.getElementById('mg_target').value;
   await sb.from('order_items').update({order_id:target}).eq('order_id',POS.orderId);
   await sb.from('orders').update({status:'void'}).eq('id',POS.orderId);
@@ -2091,6 +2427,7 @@ function posSplit(){
    <div id="sp-msg" class="msg"></div><div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn" onclick="posSplitSave()">Pisah</button></div>`);
 }
 async function posSplitSave(){
+  await posFlush();
   const ids=[...document.querySelectorAll('input[type=checkbox][data-id]:checked')].map(c=>c.dataset.id);
   if(!ids.length){ msg('sp-msg','Pilih minimal satu item.','err'); return; }
   if(ids.length===POS.items.length){ msg('sp-msg','Tidak bisa memindah semua item.','err'); return; }
@@ -2170,8 +2507,8 @@ async function openComposition(id){
     p.type='Resep';
   }
   const [r,s,pr]=await Promise.all([
-    sb.from('raw_materials').select('id,name,unit_use').order('name'),
-    sb.from('seasonings').select('id,name,unit').order('name'),
+    sb.from('raw_materials').select('id,name,unit_use,avg_cost,last_cost').order('name'),
+    sb.from('seasonings').select('id,name,unit,avg_cost,last_cost').order('name'),
     sb.from('products').select('id,name,type').order('name')]);
   COMPO={product:p,raw:r.data||[],sea:s.data||[],prod:pr.data||[]};
   openModal('<div id="compo-body"></div>'); await renderCompo();
@@ -2190,10 +2527,12 @@ async function renderCompo(){
       <div id="cp-msg" class="msg"></div><div class="modal-foot"><button class="btn" onclick="closeModal();crud(CFG.product)">Selesai</button></div>`;
   } else {
     const {data:items}=await sb.from('recipe_items').select('*').eq('product_id',p.id);
+    const HC={l:0,a:0,m:false};
     const rows=(items||[]).map(it=>{const arr=it.item_type==='raw'?COMPO.raw:COMPO.sea; const x=arr.find(a=>a.id===it.item_id)||{};
-      const unit=it.item_type==='raw'?(x.unit_use||''):(x.unit||'');
-      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)"><span>${esc(x.name||'(item)')} — ${it.qty} ${esc(unit)} <span class="pill" style="font-size:10px" title="${it.item_type==='raw'?'Bahan baku':'Bumbu'}">${it.item_type==='raw'?'BB':'BU'}</span></span><button class="btn danger sm" onclick="compoDelRecipe('${it.id}')">Hapus</button></div>`;}).join('')||'<div class="empty">Belum ada bahan.</div>';
+      const unit=it.item_type==='raw'?(x.unit_use||''):(x.unit||''); const hc=hppPair(x); HC.l+=hc.last*Number(it.qty); HC.a+=hc.avg*Number(it.qty); if(hc.miss)HC.m=true;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)"><span>${esc(x.name||'(item)')} — ${it.qty} ${esc(unit)} <span class="pill" style="font-size:10px" title="${it.item_type==='raw'?'Bahan baku':'Bumbu'}">${it.item_type==='raw'?'BB':'BU'}</span> <small style="color:var(--muted)">${rp(hc.last*Number(it.qty))}${hc.miss?' · harga 0':''}</small></span><button class="btn danger sm" onclick="compoDelRecipe('${it.id}')">Hapus</button></div>`;}).join('')||'<div class="empty">Belum ada bahan.</div>';
     document.getElementById('compo-body').innerHTML=`<h2 style="margin-bottom:4px">Resep — ${esc(p.name)}</h2><p style="margin-top:0;color:var(--muted);font-size:13px">Bahan baku (dan bumbu bila perlu) per 1 porsi. Dipakai untuk potong stok & hitung HPP.</p>${rows}
+      <div style="margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px"><b>HPP per porsi:</b> ${rp(HC.l)} (harga terakhir) · ${rp(HC.a)} (rata-rata)${HC.m?' <span class="pill bad" style="font-size:10px">ada bahan harga 0</span>':''}</div>
       <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
         <select id="cr_type" onchange="compoTypeChange()" style="width:88px"><option value="raw">Bahan</option><option value="seasoning">Bumbu</option></select>
         <select id="cr_item" style="flex:1">${COMPO.raw.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
