@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.29';
+const APP_VER='2026-07-06.30';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -305,7 +305,7 @@ function refreshProductFields(){
     {k:'price_dinein',l:'Harga',type:'num'}
   ];
   CHANNELS.forEach(c=>{ if(c.base||c.sameAsBase)return; f.push({k:c.field,l:'Harga '+c.label,type:'num',hint:'kosongkan = ikut Harga dasar'}); });
-  f.push({k:'description',l:'Deskripsi (tampil di menu pelanggan)',type:'textarea'},{k:'image_url',l:'Gambar menu',type:'image'});
+  f.push({k:'description',l:'Deskripsi (tampil di menu pelanggan)',type:'textarea'},{k:'image_url',l:'Gambar menu',type:'image'},{k:'self_show',l:'Tampil di pesan mandiri (HP tamu)',type:'bool'});
   f.push({k:'avg_cost',l:'HPP / harga beli (utk produk Jadi)',type:'num'},{k:'stock',l:'Stok (utk Jadi)',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'},{k:'available',l:'Tersedia',type:'bool'});
   if(typeof CFG!=='undefined'&&CFG.product) CFG.product.fields=f;
 }
@@ -318,6 +318,7 @@ const MENU=[
   {id:'pos',label:'Kasir / POS',roles:['owner','manager','kasir']},
   {id:'meja',label:'Meja & Pesan Mandiri',roles:['owner','manager','admin','kasir']},
   {id:'kitchen',label:'Dapur',roles:['owner','manager','dapur']},
+  {id:'avail',label:'Ketersediaan Menu',roles:['owner','manager','admin','kasir','dapur']},
   {id:'booking',label:'Booking',roles:['owner','manager','kasir']},
   {id:'shift',label:'Shift Kasir',roles:['owner','manager','kasir']},
   {id:'history',label:'Riwayat Transaksi',roles:['owner','manager','kasir','admin']},
@@ -353,7 +354,7 @@ const NAV=[
   {id:'g_kit',label:'Dapur',tabs:['kitchen']},
   {id:'g_trx',label:'Transaksi',tabs:['booking','shift','history']},
   {id:'g_master',label:'Master Item',tabs:['product','raw','seasoning','hpp','supplier']},
-  {id:'g_stok',label:'Stok',tabs:['stock','opname']},
+  {id:'g_stok',label:'Stok',tabs:['stock','opname','avail']},
   {id:'g_keu',label:'Keuangan',tabs:['purchase','expense','income','cash','report']},
   {id:'g_cust',label:'Pelanggan & Promo',tabs:['customer','member','tier','promo']},
   {id:'g_sys',label:'Sistem',tabs:['settings','printer','backup','import','log','ownerreq','expcat']},
@@ -393,7 +394,7 @@ function go(id){
   const c=document.getElementById('content');
   if(item.soon){ c.innerHTML=`<div class="soon-box"><div class="big">${item.label}</div>Modul ini dibangun di iterasi berikutnya (Tahap 1 stage 2-3 & Tahap 2).</div>`; return; }
   ({dashboard:viewDashboard,pos:viewPOS,product:()=>crud(CFG.product),raw:()=>crud(CFG.raw),
-    seasoning:()=>crud(CFG.seasoning),customer:()=>crud(CFG.customer),member:()=>crud(CFG.member),supplier:()=>crud(CFG.supplier),promo:()=>crud(CFG.promo),tier:()=>crud(CFG.tier),import:viewDataExcel,hpp:viewHpp,stock:viewStock,settings:viewSettings,printer:viewPrinter,meja:viewMeja,
+    seasoning:()=>crud(CFG.seasoning),customer:()=>crud(CFG.customer),member:()=>crud(CFG.member),supplier:()=>crud(CFG.supplier),promo:()=>crud(CFG.promo),tier:()=>crud(CFG.tier),import:viewDataExcel,hpp:viewHpp,stock:viewStock,settings:viewSettings,printer:viewPrinter,meja:viewMeja,avail:viewAvail,
     purchase:viewPurchase,expense:viewExpense,income:viewIncome,opname:viewOpname,cash:viewCash,kitchen:viewKitchen,booking:viewBooking,report:viewReport,backup:viewBackup,shift:viewShift,history:viewHistory,ownerreq:viewOwnerReq,expcat:viewExpCat,log:viewLog}[id]||(()=>c.innerHTML=''))();
 }
 
@@ -571,12 +572,12 @@ async function editRow(cfg,id){
   if(cfg.table==='promos')promoSum();
 }
 const SECMAP={
- products:{code:'Identitas',name:'Identitas',category:'Identitas',type:'Identitas',kitchen:'Identitas',price_dinein:'Harga jual per channel',price_gofood:'Harga jual per channel',price_grabfood:'Harga jual per channel',price_shopeefood:'Harga jual per channel',description:'Tampilan menu pelanggan',image_url:'Tampilan menu pelanggan',avg_cost:'Biaya & stok',stock:'Biaya & stok',min_stock:'Biaya & stok',available:'Status'},
+ products:{code:'Identitas',name:'Identitas',category:'Identitas',type:'Identitas',kitchen:'Identitas',price_dinein:'Harga jual per channel',price_gofood:'Harga jual per channel',price_grabfood:'Harga jual per channel',price_shopeefood:'Harga jual per channel',description:'Tampilan menu pelanggan',image_url:'Tampilan menu pelanggan',self_show:'Tampilan menu pelanggan',avg_cost:'Biaya & stok',stock:'Biaya & stok',min_stock:'Biaya & stok',available:'Status'},
  raw_materials:{code:'Identitas',name:'Identitas',category:'Identitas',kelompok:'Identitas',unit_buy:'Satuan & konversi',unit_use:'Satuan & konversi',conversion:'Satuan & konversi',avg_cost:'Harga',stock:'Stok',min_stock:'Stok'},
  seasonings:{code:'Identitas',name:'Identitas',kelompok:'Identitas',note:'Identitas',unit:'Satuan',avg_cost:'Harga',stock:'Stok',min_stock:'Stok'},
  members:{phone:'Identitas',name:'Identitas',tier_id:'Identitas',points:'Poin'}};
 const HELPMAP={
- products:{price_dinein:'Harga Dine In, Take Away, dan Delivery.',price_gofood:'Kosong = memakai harga Dine In (di POS ditandai *).',price_grabfood:'Kosong = memakai harga Dine In (di POS ditandai *).',price_shopeefood:'Kosong = memakai harga Dine In (di POS ditandai *).'},
+ products:{self_show:'Pilih Tidak untuk menyembunyikan menu ini dari tamu walau kategorinya dicentang.',price_dinein:'Harga Dine In, Take Away, dan Delivery.',price_gofood:'Kosong = memakai harga Dine In (di POS ditandai *).',price_grabfood:'Kosong = memakai harga Dine In (di POS ditandai *).',price_shopeefood:'Kosong = memakai harga Dine In (di POS ditandai *).'},
  raw_materials:{conversion:'Contoh: dibeli per kg, dipakai per gr → isi 1000 (1 kg = 1000 gr).',avg_cost:'Diperbarui otomatis saat pembelian disetujui. Ubah manual hanya untuk koreksi.',stock:'Koreksi stok sebaiknya lewat Stok Opname agar tercatat.'},
  seasonings:{avg_cost:'Bumbu buatan sendiri: terisi otomatis dari produksi.',stock:'Koreksi stok sebaiknya lewat Stok Opname agar tercatat.'},
  members:{points:'Perubahan manual otomatis tercatat di buku poin dan Log Aktivitas.'}};
@@ -682,9 +683,11 @@ async function viewDashboard(){
   const c=document.getElementById('content');
   c.innerHTML=`<div class="cards" id="stats"></div>${isMgr()?'<div id="pend-box"></div>':''}
     ${isMgr()?'<div class="pagehead"><h2>Permintaan Void</h2></div><div class="panel" id="vr-box" style="margin-bottom:16px"><div class="empty">Memuat...</div></div>':''}
+    <div id="av-box"></div>
     <div class="pagehead"><h2>Stok di bawah minimum</h2></div>
     <div class="panel" id="low"><div class="empty">Memuat...</div></div>`;
   if(isMgr()){ loadVoidReq(); loadPending(); }
+  loadAvailBox();
   const [pr,raw,sea]=await Promise.all([
     sb.from('products').select('id,name,stock,min_stock,type'),
     sb.from('raw_materials').select('id,name,stock,min_stock,unit_use').neq('active',false),
@@ -705,6 +708,69 @@ async function viewDashboard(){
       <div class="lmeta">minimum ${fmtn(x.m)} ${esc(x.u)}</div></div>
       <div class="lright"><div class="lprice" style="color:var(--danger)">${fmtn(x.s)} ${esc(x.u)}</div><div style="font-size:11px;color:var(--muted)">sisa stok</div></div></div>`;
   }).join('');
+}
+
+/* ---------- Ketersediaan menu (nonaktif manual + alasan) ---------- */
+const avWhen=d=>d?new Date(d).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+let AVUSERS={};
+async function avLoadUsers(){ try{ const {data}=await sb.from('app_users').select('id,username,full_name'); AVUSERS={}; (data||[]).forEach(u=>AVUSERS[u.id]=u.full_name||u.username); }catch(e){} }
+async function loadAvailBox(){
+  const box=document.getElementById('av-box'); if(!box)return;
+  const {data,error}=await sb.from('products').select('id,name,category,unavail_reason,unavail_at,unavail_by').eq('active',true).eq('available',false).order('unavail_at',{ascending:false});
+  if(error||!data||!data.length){ box.innerHTML=''; return; }
+  await avLoadUsers();
+  box.innerHTML=`<div class="pagehead"><h2>Menu dinonaktifkan (${data.length})</h2><a href="#" onclick="go('avail');return false" style="color:var(--teal);font-size:13px">Kelola</a></div>
+   <div class="panel" style="margin-bottom:16px;border-color:#e8c9a6">`+data.map(x=>`<div class="lrow"><div class="lmain"><div class="lname">${esc(x.name)} <span class="pill warn" style="font-size:10px">Nonaktif</span></div>
+     <div class="lmeta" style="color:#9a5b1e">Alasan: ${esc(x.unavail_reason||'(belum diisi)')}</div></div>
+     <div class="lright" style="font-size:11.5px;color:var(--muted)">${x.unavail_at?avWhen(x.unavail_at):''}${x.unavail_by&&AVUSERS[x.unavail_by]?'<br>oleh '+esc(AVUSERS[x.unavail_by]):''}</div></div>`).join('')+'</div>';
+}
+let AV={rows:[],q:'',cat:'all',only:false};
+async function viewAvail(){
+  document.getElementById('content').innerHTML='<div class="pagehead"><h2>Ketersediaan Menu</h2></div><div class="panel" style="padding:14px"><div class="empty">Memuat...</div></div>';
+  const {data,error}=await sb.from('products').select('id,name,category,available,unavail_reason,unavail_at,unavail_by').eq('active',true).order('name');
+  if(error){ document.getElementById('content').innerHTML='<div class="msg err" style="display:block">Gagal memuat: '+esc(error.message)+'. Pastikan rilis5_menu_tersedia.sql sudah dijalankan.</div>'; return; }
+  AV.rows=data||[]; await avLoadUsers(); renderAvail();
+}
+function renderAvail(){
+  const c=document.getElementById('content'); if(!c||CUR_PAGE!=='avail')return;
+  const cats=[...new Set(AV.rows.map(r=>r.category).filter(Boolean))].sort(), q=AV.q.toLowerCase();
+  const off=AV.rows.filter(r=>r.available===false).length;
+  const list=AV.rows.filter(r=>(AV.cat==='all'||r.category===AV.cat)&&(!AV.only||r.available===false)&&(!q||String(r.name).toLowerCase().includes(q)))
+    .sort((a,b)=>(a.available===false?0:1)-(b.available===false?0:1)||String(a.name).localeCompare(String(b.name)));
+  c.innerHTML=`<div class="pagehead"><h2>Ketersediaan Menu</h2></div>
+   <div class="panel" style="padding:14px"><p style="margin:0 0 10px;color:var(--muted);font-size:12.5px">Nonaktifkan menu saat bahan baku habis. Menu nonaktif tidak bisa dipilih di Kasir dan tidak tampil di HP tamu, dan muncul di Dashboard beserta alasannya. ${off?`<b>${off} menu sedang nonaktif.</b>`:'Semua menu aktif.'}</p>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><input id="av_q" placeholder="Cari menu..." value="${esc(AV.q)}" oninput="AV.q=this.value;avList()" style="flex:1;min-width:160px">
+    <select id="av_cat" onchange="AV.cat=this.value;avList()" style="width:auto"><option value="all">Semua kategori</option>${cats.map(x=>`<option ${AV.cat===x?'selected':''} value="${esc(x)}">${esc(x)}</option>`).join('')}</select>
+    <label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" ${AV.only?'checked':''} onchange="AV.only=this.checked;avList()">Hanya yang nonaktif</label></div>
+   <div id="av_list"></div></div>`;
+  avList();
+}
+function avList(){
+  const el=document.getElementById('av_list'); if(!el)return; const q=AV.q.toLowerCase();
+  const list=AV.rows.filter(r=>(AV.cat==='all'||r.category===AV.cat)&&(!AV.only||r.available===false)&&(!q||String(r.name).toLowerCase().includes(q)))
+    .sort((a,b)=>(a.available===false?0:1)-(b.available===false?0:1)||String(a.name).localeCompare(String(b.name)));
+  el.innerHTML=list.map(r=>{ const off=r.available===false;
+    return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)"><div style="min-width:0;flex:1"><div style="font-weight:600">${esc(r.name)} <span class="pill ${off?'warn':'ok'}" style="font-size:10px">${off?'Nonaktif':'Aktif'}</span></div>
+      <div style="font-size:12px;color:var(--muted)">${esc(r.category||'')}${off?` · <span style="color:#9a5b1e">${esc(r.unavail_reason||'(belum diisi)')}</span> · ${avWhen(r.unavail_at)}${r.unavail_by&&AVUSERS[r.unavail_by]?' · '+esc(AVUSERS[r.unavail_by]):''}`:''}</div></div>
+      ${off?`<button class="btn ghost sm" onclick="avAsk('${r.id}')">Ubah alasan</button><button class="btn sm" onclick="avOn('${r.id}')">Aktifkan</button>`:`<button class="btn danger sm" onclick="avAsk('${r.id}')">Nonaktifkan</button>`}</div>`; }).join('')||'<div class="empty">Tidak ada menu yang cocok.</div>';
+}
+function avAsk(id){
+  const r=AV.rows.find(x=>x.id===id); if(!r)return;
+  const quick=['Bahan baku habis','Stok kosong','Peralatan bermasalah','Tidak dijual hari ini'];
+  openModal(`<h2 style="margin-bottom:6px">${r.available===false?'Ubah alasan':'Nonaktifkan'} — ${esc(r.name)}</h2>
+   <p style="margin-top:0;color:var(--muted);font-size:13px">Tulis bahan yang habis agar mudah dipantau, mis. "Ikan kakap habis".</p>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${quick.map(x=>`<button type="button" class="btn sec sm" onclick="document.getElementById('av_reason').value=this.textContent">${x}</button>`).join('')}</div>
+   ${field('Alasan (wajib)',`<input id="av_reason" maxlength="120" value="${esc(r.unavail_reason||'')}" placeholder="mis. Ikan kakap habis">`)}
+   <div id="av-msg" class="msg"></div><div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn danger" onclick="avSave('${id}')">${r.available===false?'Simpan alasan':'Nonaktifkan menu'}</button></div>`);
+}
+async function avSave(id){
+  const reason=document.getElementById('av_reason').value.trim(); if(!reason){ msg('av-msg','Alasan wajib diisi.','err'); return; }
+  const {error}=await sb.rpc('set_product_availability',{p_id:id,p_available:false,p_reason:reason}); if(error){ msg('av-msg','Gagal: '+error.message,'err'); return; }
+  closeModal(); viewAvail();
+}
+async function avOn(id){
+  const {error}=await sb.rpc('set_product_availability',{p_id:id,p_available:true,p_reason:null}); if(error){ alert('Gagal: '+error.message); return; }
+  viewAvail();
 }
 
 /* ---------- Impor Excel ---------- */
@@ -1242,8 +1308,8 @@ setInterval(selfPoll,6000);
 const selfLink=t=>{ const base=location.href.split('#')[0].split('?')[0].replace(/[^/]*$/,''); return base+'menu.html?meja='+encodeURIComponent(t); };
 const SELFCAT={cats:null,draft:null,msg:''};
 async function selfCatLoad(){
-  const {data}=await sb.from('products').select('category,price_dinein,available').eq('active',true);
-  const m={}; (data||[]).forEach(r=>{ const c=r.category||'(tanpa kategori)'; (m[c]=m[c]||{n:0,ok:0}).n++; if(r.available!==false&&Number(r.price_dinein)>0)m[c].ok++; });
+  const {data}=await sb.from('products').select('category,price_dinein,available,self_show').eq('active',true);
+  const m={}; (data||[]).forEach(r=>{ const c=r.category||'(tanpa kategori)'; (m[c]=m[c]||{n:0,ok:0}).n++; if(r.available!==false&&r.self_show!==false&&Number(r.price_dinein)>0)m[c].ok++; });
   SELFCAT.cats=Object.keys(m).sort().map(k=>({name:k===('(tanpa kategori)')?'':k,label:k,n:m[k].n,ok:m[k].ok}));
   renderMeja();
 }
@@ -1254,7 +1320,7 @@ function selfCatPanel(){
   const saved=selfCatShown(); const cur=SELFCAT.draft||(saved?new Set(saved):new Set(SELFCAT.cats.map(c=>c.name)));
   const on=SELFCAT.cats.filter(c=>cur.has(c.name)).reduce((a,c)=>a+c.ok,0);
   return `<div class="panel" style="padding:14px;margin-bottom:12px"><h3 style="margin-bottom:4px">Kategori yang tampil di HP tamu</h3>
-   <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px">Centang kategori yang boleh dipesan tamu. Menu yang tidak tersedia atau tanpa Harga Dine In otomatis tidak tampil. ${saved?'':'<b>Belum diatur: saat ini SEMUA kategori tampil.</b> '}Kategori baru yang dibuat kemudian tidak tampil sampai dicentang.</p>
+   <p style="margin:0 0 10px;color:var(--muted);font-size:12.5px">Centang kategori yang boleh dipesan tamu: semua menu di kategori itu otomatis terbuka. Untuk menyembunyikan satu menu saja, ubah "Tampil di pesan mandiri" menjadi Tidak di form Produk. Menu yang tidak tersedia atau tanpa Harga Dine In otomatis tidak tampil. ${saved?'':'<b>Belum diatur: saat ini SEMUA kategori tampil.</b> '}Kategori baru yang dibuat kemudian tidak tampil sampai dicentang.</p>
    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px">${SELFCAT.cats.map((c,i)=>`<label style="display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-weight:400;margin:0;background:${cur.has(c.name)?'#f0f7f4':'#fff'}"><input type="checkbox" ${cur.has(c.name)?'checked':''} onchange="selfCatToggle(${i},this.checked)"><span style="flex:1">${esc(c.label)}</span><span style="color:var(--muted);font-size:12px">${c.ok} menu</span></label>`).join('')}</div>
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><button class="btn sm" onclick="selfCatSave()">Simpan</button><button class="btn sec sm" onclick="selfCatAll(true)">Centang semua</button><button class="btn sec sm" onclick="selfCatAll(false)">Kosongkan</button><span style="font-size:12.5px;color:var(--muted)">Tampil ke tamu: <b>${on}</b> menu${SELFCAT.draft?' · <span style="color:#9a5b1e">belum disimpan</span>':''}</span></div>
    ${SELFCAT.msg?`<div class="msg ${SELFCAT.msg.startsWith('Gagal')?'err':'ok'}" style="display:block;margin-top:8px">${esc(SELFCAT.msg)}</div>`:''}</div>`;
