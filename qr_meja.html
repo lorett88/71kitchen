@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QR Meja — 71 Kitchen</title>
+<script src="qrcode.js"></script>
+<style>
+:root{--teal:#165c50}*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f4f3ee;color:#1c2b27}
+.ctl{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:19px;margin:0 0 10px}label{display:block;font-size:13px;color:#5d6a66;margin:10px 0 4px}
+input,textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid #d9d6cc;border-radius:10px;background:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{font:inherit;font-weight:600;padding:10px 16px;border-radius:10px;border:1px solid var(--teal);background:var(--teal);color:#fff;cursor:pointer}
+button.sec{background:#fff;color:var(--teal)}
+.hint{font-size:12.5px;color:#5d6a66;margin-top:6px}
+#sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;max-width:1000px;margin:10px auto;padding:0 16px 30px}
+.card{background:#fff;border:2px solid var(--teal);border-radius:16px;padding:18px 14px;text-align:center;break-inside:avoid;page-break-inside:avoid}
+.card .brand{font-weight:700;font-size:15px;color:var(--teal)}
+.card .scan{font-size:13px;color:#5d6a66;margin:2px 0 8px}
+.card svg,.card img{width:190px;height:190px;display:block;margin:0 auto}
+.card .no{font-size:13px;color:#5d6a66;margin-top:8px}.card .num{font-size:44px;font-weight:800;line-height:1}
+.card .how{font-size:11.5px;color:#5d6a66;margin-top:8px}
+@media print{body{background:#fff}.ctl{display:none}#sheet{grid-template-columns:repeat(2,1fr);gap:8mm;padding:0;margin:0;max-width:none}.card{border-width:1.5px}}
+</style></head><body>
+<div class="ctl"><h1>Generator QR Meja</h1>
+<label for="base">Alamat halaman menu (otomatis dari alamat file ini)</label><input id="base">
+<label for="tb">Daftar meja (pisahkan koma)</label><input id="tb" placeholder="1,2,3,A1">
+<label for="nm">Nama outlet di kartu</label><input id="nm" value="71 Kitchen & Seafood">
+<div class="row"><button onclick="gen()">Buat QR</button><button class="sec" onclick="window.print()">Cetak / Simpan PDF</button></div>
+<div class="hint">QR bersifat tetap per meja: isinya hanya link menu + nomor meja, sehingga tidak perlu diganti saat tamu pindah. Satu halaman cetak memuat 2 kolom (kartu muat A4). Setelah dicetak, uji pindai dengan HP.</div></div>
+<div id="sheet"></div>
+<script>
+const q=new URLSearchParams(location.search), $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('base').value=q.get('base')||(location.href.split('#')[0].split('?')[0].replace(/[^/]*$/,'')+'menu.html');
+$('tb').value=q.get('t')||'';
+function gen(){
+  const base=$('base').value.trim(), nm=$('nm').value.trim();
+  const ts=[...new Set($('tb').value.split(/[,;\n]/).map(x=>x.trim()).filter(Boolean))].slice(0,100);
+  if(!base||!ts.length){ $('sheet').innerHTML='<div style="grid-column:1/-1;text-align:center;color:#5d6a66">Isi alamat dan daftar meja.</div>'; return; }
+  $('sheet').innerHTML=ts.map(t=>{ const url=base+(base.includes('?')?'&':'?')+'meja='+encodeURIComponent(t);
+    const qr=qrcode(0,'M'); qr.addData(url); qr.make();
+    return `<div class="card"><div class="brand">${esc(nm)}</div><div class="scan">Pindai untuk memesan dari meja Anda</div>${qr.createSvgTag({cellSize:4,margin:2,scalable:true})}<div class="no">MEJA</div><div class="num">${esc(t)}</div><div class="how">Pesanan diterima kasir setelah Anda menekan "Kirim". Butuh bantuan? Panggil pelayan.</div></div>`; }).join('');
+}
+if($('tb').value)gen();
+</script></body></html>

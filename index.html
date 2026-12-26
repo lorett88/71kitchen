@@ -1239,9 +1239,10 @@ function renderMeja(){
      return `<div style="border:1px solid ${a?'var(--teal)':'var(--line)'};border-radius:10px;padding:10px;background:${a?'#f0f7f4':'#fff'}"><div style="display:flex;justify-content:space-between"><b>Meja ${esc(t)}</b>${cl.length?`<span class="pill warn" style="font-size:10px">${cl.length} panggilan</span>`:''}</div>
        <div style="font-size:12px;color:var(--muted);margin:4px 0 8px">${a?('Pesan mandiri aktif'+(a.guest?' · '+esc(a.guest):'')):'Belum aktif'}</div>
        ${a?`<button class="btn sec sm" style="width:100%;margin-bottom:4px" onclick="selfOff('${esc(t)}')">Matikan</button>`:`<button class="btn sm" style="width:100%;margin-bottom:4px" onclick="selfOn('${esc(t)}')">Aktifkan</button>`}
-       <button class="btn ghost sm" style="width:100%" onclick="selfCopy('${esc(t)}')">Salin link menu</button></div>`; }).join('')+'</div></div>';
+       <button class="btn ghost sm" style="width:100%" onclick="selfCopy('${esc(t)}')">Salin link menu</button></div>`; }).join('')+'</div><div style="margin-top:12px"><button class="btn sec sm" onclick="selfQR()">Cetak QR semua meja</button></div></div>';
   c.innerHTML=h;
 }
+function selfQR(){ const base=location.href.split('#')[0].split('?')[0].replace(/[^/]*$/,''); const ts=((SETTINGS.tables||{}).list||[]).join(','); window.open(base+'qr_meja.html?t='+encodeURIComponent(ts)+'&base='+encodeURIComponent(base+'menu.html'),'_blank'); }
 async function selfOn(t){ const {error}=await sb.rpc('self_activate',{p_table:t}); if(error){ alert('Gagal: '+error.message); return; } selfPoll(); }
 async function selfOff(t){ if(!confirm('Matikan pesan mandiri untuk meja '+t+'? HP tamu tidak bisa memesan lagi.'))return; const {error}=await sb.rpc('self_deactivate',{p_table:t}); if(error){ alert(error.message); return; } selfPoll(); }
 async function selfHandle(id){ const {error}=await sb.rpc('handle_call',{p_id:id}); if(error){ alert(error.message); return; } selfPoll(); }
