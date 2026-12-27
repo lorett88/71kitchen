@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.39';
+const APP_VER='2026-07-06.40';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -475,7 +475,7 @@ async function crud(cfg){
   c.innerHTML=`<div class="pagehead"><h2>${cfg.title}</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${cfg.table==='products'?'<button class="btn sec" onclick="bldOpen(null)">+ Paket bundling</button>':''}<button class="btn" onclick="editRow(CFG.${keyOf(cfg)},null)">+ Tambah</button></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:${legend.length?'6px':'12px'}">
-      <input id="cr_q" placeholder="Cari nama / kode / no HP..." style="flex:1;min-width:140px" oninput="CRUD.q=this.value;renderCrud()">
+      <input id="cr_q" placeholder="${['nama',cfg.fields.some(f=>f.k==='code')?'kode':'',cfg.fields.some(f=>f.k==='phone')?'no HP':'',cfg.fields.some(f=>f.k==='address')?'alamat':''].filter(Boolean).join(' / ').replace(/^./,x=>x.toUpperCase()).replace(/^/,'Cari ').replace('Cari N','Cari n')}..." style="flex:1;min-width:140px" oninput="CRUD.q=this.value;renderCrud()">
       ${hasKel?`<select style="width:auto" onchange="CRUD.kel=this.value;renderCrud()"><option value="all">Semua kelompok</option><option>Makanan</option><option>Minuman</option><option>Umum</option></select>`:''}
       ${hasCat?`<select id="cr_cat" style="width:auto" onchange="CRUD.cat=this.value;renderCrud()"><option value="all">Semua kategori</option></select>`:''}
       ${cfg.archive?`<select style="width:auto" onchange="CRUD.st=this.value;renderCrud()"><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="all">Semua</option></select>`:''}
