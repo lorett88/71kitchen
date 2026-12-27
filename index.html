@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.33';
+const APP_VER='2026-07-06.34';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -2512,16 +2512,16 @@ async function loadKitchen(){
   const board=document.getElementById('kit-board'); if(!board)return;
   const {data}=await sb.from('kitchen_tickets').select('*, order:orders(table_no,customer_name,sales_type), items:kitchen_ticket_items(id,qty,name,note,done)').eq('status','new').order('created_at');
   if(!data||!data.length){ board.innerHTML='<div class="empty">Tidak ada tiket aktif.</div>'; return; }
-  board.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px">'+
+  board.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;align-items:stretch">'+
    data.map(t=>{const o=t.order||{};const tbl=o.table_no?('Meja '+o.table_no):(o.customer_name||'-');
-    return `<div class="panel" style="padding:12px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    return `<div class="panel" style="padding:12px;display:flex;flex-direction:column;height:100%"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <span class="pill">DAPUR ${esc((t.kitchen||'').toUpperCase())}</span><b>${esc(t.ticket_no||'')}</b></div>
       <div style="font-size:12px;color:var(--muted);margin-bottom:8px">${esc(tbl)} · ${posTypeLabel(o.sales_type)} · ${new Date(t.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</div>
-      ${(t.items||[]).map(i=>`<label style="display:flex;gap:8px;align-items:flex-start;font-size:15px;padding:3px 0;cursor:pointer;${i.done?'opacity:.55':''}">
+      <div style="flex:1 1 auto">${(t.items||[]).map(i=>`<label style="display:flex;gap:8px;align-items:flex-start;font-size:15px;padding:3px 0;cursor:pointer;${i.done?'opacity:.55':''}">
         <input type="checkbox" ${i.done?'checked':''} onchange="kitToggle('${i.id}',this.checked)" style="width:19px;height:19px;margin-top:2px;flex:0 0 auto">
-        <span style="${i.done?'text-decoration:line-through':''}"><b>${i.qty}×</b> ${esc(i.name)}${i.note?`<div style="font-size:11px;color:var(--muted)">› ${esc(i.note)}</div>`:''}</span></label>`).join('')}
-      ${(()=>{const tot=(t.items||[]).length,dn=(t.items||[]).filter(x=>x.done).length;return `<div style="font-size:11px;color:${dn===tot&&tot?'var(--ok)':'var(--muted)'};margin-top:4px">${dn}/${tot} selesai</div>`;})()}
-      <button class="btn ${((t.items||[]).length&&(t.items||[]).every(x=>x.done))?'':'sec'}" style="width:100%;margin-top:8px" onclick="kitDone('${t.id}')">Selesai — angkat tiket</button></div>`;
+        <span style="${i.done?'text-decoration:line-through':''}"><b>${i.qty}×</b> ${esc(i.name)}${i.note?`<div style="font-size:12px;color:#9a5b1e;font-weight:500">› ${esc(i.note)}</div>`:''}</span></label>`).join('')}</div>
+      ${(()=>{const tot=(t.items||[]).length,dn=(t.items||[]).filter(x=>x.done).length;return `<div style="font-size:11px;color:${dn===tot&&tot?'var(--ok)':'var(--muted)'};margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">${dn}/${tot} selesai</div>`;})()}
+      <button class="btn ${((t.items||[]).length&&(t.items||[]).every(x=>x.done))?'':'sec'}" style="width:100%;margin-top:8px;flex:none" onclick="kitDone('${t.id}')">Selesai — angkat tiket</button></div>`;
    }).join('')+'</div>';
 }
 async function kitDone(id){ const {error}=await sb.from('kitchen_tickets').update({status:'done'}).eq('id',id); if(error){alert(error.message);return;} loadKitchen(); }
