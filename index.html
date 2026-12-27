@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.35';
+const APP_VER='2026-07-06.36';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -402,7 +402,8 @@ function go(id){
 const rp=n=>'Rp '+Math.round(Number(n||0)).toLocaleString('id-ID');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 function openModal(html){document.getElementById('modal').innerHTML='<button class="modal-x" type="button" onclick="closeModal()" aria-label="Tutup">✕</button>'+html;document.getElementById('modal-bg').style.display='grid';}
-function closeModal(){document.getElementById('modal-bg').style.display='none';}
+var MODAL_CLOSE_HOOK=null;
+function closeModal(){document.getElementById('modal-bg').style.display='none';if(MODAL_CLOSE_HOOK){var hk=MODAL_CLOSE_HOOK;MODAL_CLOSE_HOOK=null;try{hk();}catch(e){}}}
 (function(){var mb=document.getElementById('modal-bg');var down=false;
   mb.addEventListener('pointerdown',function(e){down=(e.target===mb);});
   mb.addEventListener('click',function(e){if(e.target===mb&&down)closeModal();down=false;});})();
@@ -2550,12 +2551,17 @@ async function viewBooking(){
   if(!data||!data.length){ tbl.innerHTML='<div class="empty">Belum ada booking.</div>'; return; }
   const today=new Date();
   tbl.innerHTML=`<table><thead><tr><th>Acara</th><th>Customer</th><th class="num">Pax</th><th class="num">Total</th><th class="num">Terbayar</th><th>Status</th><th></th></tr></thead><tbody>`+
-   data.map(b=>{const days=Math.ceil((new Date(b.event_date)-today)/86400000); const soon=days>=0&&days<=5&&b.paid<b.total;
+   data.map(b=>{const days=Math.ceil((new Date(b.event_date)-today)/86400000); const soon=days>=0&&days<=5&&b.paid<b.total; const lk=bkPast(b);
      return `<tr><td>${b.event_date}${soon?` <span class="pill warn">H-${days}</span>`:''}</td><td>${esc(b.customer_name)}<div style="font-size:11px;color:var(--muted)">${esc(b.phone||'')}</div></td>
-      <td class="num">${b.pax}</td><td class="num">${rp(b.total)}</td><td class="num">${rp(b.paid)}</td><td>${bkStatusPill(b)}</td>
-      <td class="num"><button class="btn sec sm" onclick="bkDetail('${b.id}')">Detail</button> ${b.paid<b.total?`<button class="btn sm" onclick="bkPay('${b.id}',${b.total-b.paid})">Bayar</button> `:''}${bkKitchenCell(b)}${isMgr()?` <button class="btn danger sm" onclick="bkVoid('${b.id}')">Void</button>`:''}</td></tr>`;
+      <td class="num">${b.pax}</td><td class="num">${rp(b.total)}</td><td class="num">${rp(b.paid)}</td><td>${bkStatusPill(b)}${lk?' <span class="pill" title="Acara sudah lewat, data terkunci">Terkunci</span>':''}</td>
+      <td class="num"><button class="btn sec sm" onclick="bkDetail('${b.id}')">Detail</button> ${b.paid<b.total?`<button class="btn sm" onclick="bkPay('${b.id}',${b.total-b.paid})">Bayar</button> `:''}${bkKitchenCell(b)}${(lk?ME.role==='owner':isMgr())?` <button class="btn danger sm" onclick="bkVoid('${b.id}')">Void</button>`:''}</td></tr>`;
    }).join('')+'</tbody></table>';
 }
+function bkTodayISO(){return new Date(Date.now()+7*3600e3).toISOString().slice(0,10);}
+function bkPast(b){return String(b.event_date)<bkTodayISO();}
+function bkOpenNow(b){return !!(b.unlocked_until&&new Date(b.unlocked_until)>new Date());}
+function bkLocked(b){return bkPast(b)&&!bkOpenNow(b);}
+function bkUnit(i){return Number(i.unit_price!=null?i.unit_price:(i.product?i.product.price_dinein:0));}
 function bkNew(){ BKLINES=[{product_id:'',qty:1}]; openModal('<div id="bk-body"></div>'); renderBkModal(); }
 function renderBkModal(){
   const keep=(id,def)=>{const el=document.getElementById(id);return el!=null?el.value:def;};
@@ -2582,6 +2588,7 @@ async function bkSave(){
   if(!name||!date){ msg('bk-msg','Nama & tanggal wajib diisi.','err'); return; }
   const total=lines.reduce((s,l)=>{const p=BKPRODS.find(x=>x.id===l.product_id);return s+(p?Number(p.price_dinein):0)*Number(l.qty);},0);
   const dp=inum(document.getElementById('bk_dp').value)||0;
+  if(dp>total){ msg('bk-msg','DP tidak boleh melebihi total booking.','err'); return; }
   msg('bk-msg','Menyimpan...','');
   const {data,error}=await sb.from('bookings').insert({customer_name:name,phone:document.getElementById('bk_phone').value||null,
     event_date:date,pax:Number(document.getElementById('bk_pax').value)||1,total,dp,paid:dp,status:'booked',note:document.getElementById('bk_note').value.trim()||null}).select().single();
@@ -2597,9 +2604,12 @@ function bkPay(id,remain){
 async function bkPaySave(id){
   const amt=inum(document.getElementById('bp_amt').value); if(!amt){msg('bp-msg','Isi jumlah.','err');return;}
   const {data:b}=await sb.from('bookings').select('total,paid').eq('id',id).single();
+  if(amt>Math.max(0,Number(b.total)-Number(b.paid))+0.5){ msg('bp-msg','Jumlah melebihi sisa tagihan ('+rp(Math.max(0,Number(b.total)-Number(b.paid)))+').','err'); return; }
   const paid=Number(b.paid)+amt;
-  await sb.from('booking_payments').insert({booking_id:id,kind:'pelunasan',amount:amt,method:document.getElementById('bp_m').value});
-  await sb.from('bookings').update({paid,status:paid>=Number(b.total)?'settled':'booked'}).eq('id',id);
+  const r1=await sb.from('booking_payments').insert({booking_id:id,kind:'pelunasan',amount:amt,method:document.getElementById('bp_m').value});
+  if(r1.error){ msg('bp-msg','Gagal: '+r1.error.message,'err'); return; }
+  const r2=await sb.from('bookings').update({paid,status:paid>=Number(b.total)?'settled':'booked'}).eq('id',id);
+  if(r2.error){ msg('bp-msg','Pembayaran tercatat, tetapi status gagal diperbarui: '+r2.error.message,'err'); return; }
   closeModal(); viewBooking();
 }
 async function bkVoid(id){ if(!confirm('Void booking ini?'))return; const {error}=await sb.from('bookings').update({status:'void'}).eq('id',id); if(error){alert(error.message);return;} viewBooking(); }
@@ -2607,55 +2617,98 @@ async function bkVoid(id){ if(!confirm('Void booking ini?'))return; const {error
 let BKDET=null;
 async function bkDetail(id){
   const {data:b}=await sb.from('bookings').select('*').eq('id',id).single();
-  const {data:items}=await sb.from('booking_items').select('id,product_id,qty, product:products(name,price_dinein)').eq('booking_id',id).order('id');
+  const {data:items}=await sb.from('booking_items').select('id,product_id,qty,unit_price, product:products(name,price_dinein)').eq('booking_id',id).order('id');
   const {data:pays}=await sb.from('booking_payments').select('*').eq('booking_id',id).order('created_at');
   BKDET={b,items:items||[],pays:pays||[]};
   openModal('<div id="bkd-body"></div>'); renderBkDetail();
+  MODAL_CLOSE_HOOK=bkOpenNow(b)&&ME.role==='owner'?(()=>{bkRelockQuiet(b.id);}):null;
 }
 function renderBkDetail(){
   const {b,items,pays}=BKDET;
   const total=Number(b.total||0), paid=Number(b.paid||0), remain=Math.max(0,total-paid);
-  const rows=items.length?items.map(i=>{const nm=i.product?i.product.name:'(produk terhapus)', pr=Number(i.product?i.product.price_dinein:0);
+  const LK=bkLocked(b), OPEN=bkPast(b)&&bkOpenNow(b), OWN=ME.role==='owner';
+  const rows=items.length?items.map(i=>{const nm=i.product?i.product.name:'(produk terhapus)', pr=bkUnit(i);
     return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px">
       <div style="flex:1">${esc(nm)}<div style="font-size:11px;color:var(--muted)">${i.qty} × ${rp(pr)}</div></div>
       <div style="min-width:80px;text-align:right">${rp(pr*Number(i.qty))}</div>
-      <button class="btn ghost sm" title="Hapus menu" onclick="bkdDel('${i.id}')">✕</button></div>`;}).join('')
+      <button class="btn ghost sm" title="${LK?'Terkunci':'Hapus menu'}" ${LK?'disabled style="opacity:.35;cursor:not-allowed"':''} onclick="bkdDel('${i.id}')">✕</button></div>`;}).join('')
     :'<div class="empty">Belum ada menu.</div>';
   const payRows=pays.length?pays.map(p=>`<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);padding:2px 0"><span>${p.kind==='dp'?'DP':'Pelunasan'} · ${esc(p.method)} · ${String(p.created_at||'').slice(0,10)}</span><span>${rp(p.amount)}</span></div>`).join(''):'<div style="font-size:12px;color:var(--muted)">Belum ada pembayaran.</div>';
   document.getElementById('bkd-body').innerHTML=`<h2 style="margin-bottom:10px">Detail Booking</h2>
    <div style="font-size:13px;line-height:1.7;margin-bottom:8px"><b>${esc(b.customer_name)}</b>${b.phone?' · '+esc(b.phone):''}<br>
-   Tgl acara: <b>${b.event_date}</b> · ${b.pax} pax · ${statusPill(b.status)}</div>
+   Tgl acara: <b>${b.event_date}</b> · ${b.pax} pax · ${statusPill(b.status)}${LK?' <span class="pill">Terkunci</span>':''}</div>
+   ${LK?`<div style="background:#fcefe2;color:#7a4510;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:8px;line-height:1.5"><b>Acara sudah selesai, data terkunci.</b> Menu dan total tidak bisa diubah supaya sesuai dengan nota dan laporan. Pelunasan sisa tetap bisa dicatat.${OWN?'':' Koreksi hanya oleh owner.'}</div>`:''}
+   ${OPEN?`<div style="background:#fbe9e7;color:#8a1f1a;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:8px;line-height:1.5"><b>Mode koreksi owner</b> — terkunci lagi dalam <b id="bkd-cd">--:--</b>.<br>Alasan: ${esc(b.unlock_reason||'')}<br>Perubahan dicatat di log. Menutup jendela ini otomatis mengunci lagi.</div>`:''}
    ${b.note?`<div style="background:#f6f4ee;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:10px;white-space:pre-wrap"><b>Keterangan:</b> ${esc(b.note)}</div>`:''}
    <div style="font-size:13px;color:var(--muted);margin:8px 0 4px">Menu dipesan</div>${rows}
-   <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+   ${LK?'':`<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
      <select id="bkd_prod" style="flex:1;min-width:150px"><option value="">— tambah menu —</option>${BKPRODS.map(p=>`<option value="${p.id}">${esc(p.name)} · ${rp(p.price_dinein)}</option>`).join('')}</select>
      <input id="bkd_qty" type="text" inputmode="decimal" value="1" style="width:64px">
-     <button class="btn sec sm" onclick="bkdAdd()">Tambah</button></div>
+     <button class="btn sec sm" onclick="bkdAdd()">Tambah</button></div>`}
    <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:8px">
      <div style="display:flex;justify-content:space-between;font-weight:600"><span>Total</span><span>${rp(total)}</span></div>
      ${payRows}
      <div style="display:flex;justify-content:space-between;font-size:13px"><span>Terbayar</span><span>${rp(paid)}</span></div>
-     <div style="display:flex;justify-content:space-between;font-weight:600;color:${remain>0?'var(--danger)':'var(--ok)'}"><span>${remain>0?'Sisa':'LUNAS'}</span><span>${remain>0?rp(remain):''}</span></div></div>
+     <div style="display:flex;justify-content:space-between;font-weight:600;color:${remain>0?'var(--danger)':'var(--ok)'}"><span>${remain>0?'Sisa':'LUNAS'}</span><span>${remain>0?rp(remain):''}</span></div>
+     ${paid>total+0.5?`<div style="display:flex;justify-content:space-between;font-weight:600;color:var(--danger)"><span>Kelebihan bayar</span><span>${rp(paid-total)}</span></div><div style="font-size:11px;color:var(--muted)">Pengembalian uang dicatat manual oleh owner.</div>`:''}</div>
    <div id="bkd-msg" class="msg"></div>
    <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button>
-     ${remain>0?`<button class="btn sec" onclick="closeModal();bkPay('${b.id}',${remain})">Bayar</button>`:''}
+     ${LK&&OWN?`<button class="btn danger" onclick="bkUnlockAsk('${b.id}')">Buka kunci</button>`:''}
+     ${OPEN&&OWN?`<button class="btn danger" onclick="bkRelock('${b.id}')">Selesai, kunci lagi</button>`:''}
+     ${remain>0&&b.status!=='void'?`<button class="btn sec" onclick="closeModal();bkPay('${b.id}',${remain})">Bayar</button>`:''}
      <button class="btn" onclick="bkPrintNow()">Cetak struk</button></div>`;
+  if(OPEN) bkTick();
+}
+let BKTIMER=null;
+function bkTick(){
+  clearInterval(BKTIMER);
+  const upd=()=>{
+    const el=document.getElementById('bkd-cd');
+    if(!el||!BKDET){clearInterval(BKTIMER);return;}
+    const ms=new Date(BKDET.b.unlocked_until)-new Date();
+    if(ms<=0){clearInterval(BKTIMER);MODAL_CLOSE_HOOK=null;bkDetail(BKDET.b.id);return;}
+    const s=Math.ceil(ms/1000); el.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  };
+  upd(); BKTIMER=setInterval(upd,1000);
+}
+function bkUnlockAsk(id){
+  openModal(`<h2 style="margin-bottom:10px">Buka kunci booking</h2>
+   <div style="background:#fbe9e7;color:#8a1f1a;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:10px;line-height:1.5"><b>Perhatian.</b> Mengubah booking yang sudah selesai mengubah total dan laporan pendapatan tanggal acara. Semua perubahan dicatat di log.</div>
+   ${field('Alasan (wajib)','<input id="bku_reason" placeholder="mis. Salah input jumlah Es Teh">')}
+   <div style="font-size:12px;color:var(--muted)">Terbuka maksimal 15 menit. Tombol "Selesai, kunci lagi" atau menutup jendela detail langsung mengunci.</div>
+   <div id="bku-msg" class="msg"></div>
+   <div class="modal-foot"><button class="btn ghost" onclick="bkDetail('${id}')">Batal</button><button class="btn danger" onclick="bkUnlock('${id}')">Buka kunci</button></div>`);
+}
+async function bkUnlock(id){
+  const r=(document.getElementById('bku_reason').value||'').trim();
+  if(r.length<3){ msg('bku-msg','Alasan wajib diisi.','err'); return; }
+  const {error}=await sb.rpc('booking_unlock',{p_id:id,p_reason:r});
+  if(error){ msg('bku-msg','Gagal: '+error.message,'err'); return; }
+  await bkDetail(id);
+}
+async function bkRelockQuiet(id){ try{ await sb.rpc('booking_relock',{p_id:id}); }catch(e){} }
+async function bkRelock(id){
+  MODAL_CLOSE_HOOK=null; clearInterval(BKTIMER);
+  const {error}=await sb.rpc('booking_relock',{p_id:id});
+  if(error){ alert('Gagal mengunci: '+error.message); }
+  await bkDetail(id); viewBooking();
 }
 async function bkdRecalc(){
   const {b,items}=BKDET;
-  const total=items.reduce((s,i)=>s+Number(i.product?i.product.price_dinein:0)*Number(i.qty),0);
+  const total=items.reduce((s,i)=>s+bkUnit(i)*Number(i.qty),0);
   const paid=Number(b.paid||0);
   const status=b.status==='void'?'void':(total>0&&paid>=total?'settled':'booked');
-  await sb.from('bookings').update({total,status}).eq('id',b.id);
-  b.total=total; b.status=status;
+  const {error}=await sb.from('bookings').update({total,status}).eq('id',b.id);
+  if(error){ msg('bkd-msg','Gagal memperbarui total: '+error.message,'err'); return false; }
+  b.total=total; b.status=status; return true;
 }
 async function bkdAdd(){
   const pid=document.getElementById('bkd_prod').value, qty=qnum(document.getElementById('bkd_qty').value);
   if(!pid||!(qty>0)){ msg('bkd-msg','Pilih menu & isi qty.','err'); return; }
-  const {data,error}=await sb.from('booking_items').insert({booking_id:BKDET.b.id,product_id:pid,qty}).select('id,product_id,qty').single();
+  const {data,error}=await sb.from('booking_items').insert({booking_id:BKDET.b.id,product_id:pid,qty}).select('id,product_id,qty,unit_price').single();
   if(error){ msg('bkd-msg','Gagal: '+error.message,'err'); return; }
   const p=BKPRODS.find(x=>x.id===pid);
-  BKDET.items.push({id:data.id,product_id:pid,qty,product:{name:p?p.name:'',price_dinein:p?p.price_dinein:0}});
+  BKDET.items.push({id:data.id,product_id:pid,qty,unit_price:data.unit_price,product:{name:p?p.name:'',price_dinein:p?p.price_dinein:0}});
   await bkdRecalc(); renderBkDetail();
 }
 async function bkdDel(itemId){
@@ -2672,7 +2725,7 @@ function bkPrintNow(){
     +RL('Tgl acara',b.event_date)+RL('Pax',String(b.pax))
     +(b.note?'<div style="font-size:11px;white-space:pre-wrap">Ket: '+esc(b.note)+'</div>':'')
     +'<div class="b"></div>'
-    +items.map(i=>{const nm=i.product?i.product.name:'-',pr=Number(i.product?i.product.price_dinein:0);
+    +items.map(i=>{const nm=i.product?i.product.name:'-',pr=bkUnit(i);
       return `<div>${esc(nm)}</div><div class="r"><span>${i.qty} × ${rp(pr)}</span><span>${rp(pr*Number(i.qty))}</span></div>`;}).join('')
     +'<div class="b"></div>'+RL('<b>TOTAL</b>','<b>'+rp(total)+'</b>')
     +pays.map(p=>RL((p.kind==='dp'?'DP':'Pelunasan')+' ('+esc(p.method)+')',rp(p.amount))).join('')
@@ -2682,7 +2735,7 @@ function bkPrintNow(){
     +tLR('Customer',tEsc(b.customer_name))+(b.phone?tLR('HP',tEsc(b.phone)):'')
     +tLR('Tgl acara',String(b.event_date))+tLR('Pax',String(b.pax))
     +(b.note?tL('Ket: '+tEsc(b.note)):'')+tDiv()
-    +items.map(i=>{const nm=i.product?i.product.name:'-',pr=Number(i.product?i.product.price_dinein:0);
+    +items.map(i=>{const nm=i.product?i.product.name:'-',pr=bkUnit(i);
       return tL(tEsc(nm))+'[L]  '+i.qty+' x '+rp(pr)+'[R]'+rp(pr*Number(i.qty))+'\n';}).join('')
     +tDiv()+'[L]<b>TOTAL</b>[R]<b>'+rp(total)+'</b>\n'
     +pays.map(p=>tLR((p.kind==='dp'?'DP':'Pelunasan')+' ('+tEsc(p.method)+')',rp(p.amount))).join('')
