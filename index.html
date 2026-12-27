@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.36';
+const APP_VER='2026-07-06.38';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -2458,7 +2458,7 @@ async function cashHistLoad(){
   const f=document.getElementById('ch_from').value, t=document.getElementById('ch_to').value;
   const list=document.getElementById('ch-list'); list.innerHTML='<div class="empty">Memuat...</div>';
   const fromD=new Date(f+'T00:00:00'), toD=new Date(t+'T23:59:59.999');
-  const {data,error}=await sb.from('cash_movements').select('id,direction,amount,reason,created_at,by:created_by(username)').eq('account_id',CH.acct.id).gte('created_at',fromD.toISOString()).order('created_at',{ascending:false}).limit(5000);
+  const {data,error}=await sb.from('cash_movements').select('id,direction,amount,reason,ref_table,created_at,by:created_by(username)').eq('account_id',CH.acct.id).gte('created_at',fromD.toISOString()).order('created_at',{ascending:false}).limit(5000);
   if(error){ list.innerHTML='<div class="empty">Gagal memuat: '+esc(error.message)+'</div>'; return; }
   const sg=m=>(m.direction==='in'?1:-1)*Number(m.amount);
   const all=data||[], after=all.filter(m=>new Date(m.created_at)>toD), inP=all.filter(m=>new Date(m.created_at)<=toD);
@@ -2478,7 +2478,29 @@ function cashHistRender(){
   const d=document.getElementById('ch_dir').value, q=(document.getElementById('ch_q').value||'').trim().toLowerCase();
   const rows=CH.rows.filter(m=>(!d||m.direction===d)&&(!q||(m.reason||'').toLowerCase().includes(q)));
   list.innerHTML=rows.length?rows.map(m=>{const inn=m.direction==='in';
-    return `<div class="lrow"><div class="lmain"><div class="lname">${esc(m.reason||'(tanpa keterangan)')}</div><div class="lmeta">${new Date(m.created_at).toLocaleString('id-ID')}${m.by&&m.by.username?' · '+esc(m.by.username):''}</div></div><div class="lright"><div class="lprice" style="color:${inn?'var(--ok)':'var(--danger)'}">${inn?'+':'−'} ${rp(m.amount)}</div><div style="font-size:11px;color:var(--muted)">saldo ${rp(m._bal)}</div></div></div>`;}).join(''):'<div class="empty">Tidak ada mutasi pada periode/filter ini.</div>';
+    return `<div class="lrow"><div class="lmain"><div class="lname">${esc(m.reason||'(tanpa keterangan)')}</div><div class="lmeta">${new Date(m.created_at).toLocaleString('id-ID')}${m.by&&m.by.username?' · '+esc(m.by.username):''}</div></div><div class="lright"><div class="lprice" style="color:${inn?'var(--ok)':'var(--danger)'}">${inn?'+':'−'} ${rp(m.amount)}</div><div style="font-size:11px;color:var(--muted)">saldo ${rp(m._bal)}</div>${ME.role==='owner'?`<button class="btn ghost sm" style="margin-top:4px;color:var(--danger)" onclick="cashDelAsk('${m.id}')">Hapus</button>`:''}</div></div>`;}).join(''):'<div class="empty">Tidak ada mutasi pada periode/filter ini.</div>';
+}
+function cashDelAsk(id){
+  const m=CH.rows.find(x=>x.id===id); if(!m)return; const inn=m.direction==='in';
+  const linked=m.ref_table&&m.ref_table!=='adjust';
+  openModal(`<h2 style="margin-bottom:10px">Hapus mutasi kas</h2>
+   <div style="font-size:13px;line-height:1.7;margin-bottom:8px"><b>${esc(CH.acct.name)}</b><br>${new Date(m.created_at).toLocaleString('id-ID')}<br>${esc(m.reason||'(tanpa keterangan)')}<br>
+   <b style="color:${inn?'var(--ok)':'var(--danger)'}">${inn?'Masuk':'Keluar'} ${rp(m.amount)}</b></div>
+   <div style="background:#fbe9e7;color:#8a1f1a;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:10px;line-height:1.5">
+    Saldo akun akan menjadi <b>${rp(Number(CH.acct.balance)-(inn?1:-1)*Number(m.amount))}</b> (sekarang ${rp(CH.acct.balance)}). Penghapusan tidak bisa dibatalkan dan dicatat di log.
+    ${linked?`<br><b>Mutasi ini berasal dari transaksi lain (${esc(m.ref_table)}).</b> Transaksi asalnya TIDAK ikut terhapus. Hanya catatan kasnya yang hilang.`:''}</div>
+   ${field('Alasan (wajib)','<input id="cd_reason" placeholder="mis. catatan ganda / salah akun">')}
+   <div id="cd-msg" class="msg"></div>
+   <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn danger" onclick="cashDelDo('${id}')">Hapus</button></div>`);
+}
+async function cashDelDo(id){
+  const r=(document.getElementById('cd_reason').value||'').trim();
+  if(r.length<3){ msg('cd-msg','Alasan wajib diisi.','err'); return; }
+  msg('cd-msg','Menghapus...','');
+  const {data,error}=await sb.rpc('cash_movement_delete',{p_id:id,p_reason:r});
+  if(error){ msg('cd-msg','Gagal: '+error.message,'err'); return; }
+  CH.acct.balance=Number(data); const a=S3.acct.find(x=>x.id===CH.acct.id); if(a)a.balance=Number(data);
+  closeModal(); cashHistLoad();
 }
 function cashHistXlsx(){
   if(!CH.rows.length){alert('Tidak ada data.');return;}
@@ -2537,10 +2559,10 @@ let BKLINES=[], BKPRODS=[];
 /* Status booking: "Lunas" = pembayaran saja (tidak berarti sudah dimasak). Status dapur terpisah. */
 function bkStatusPill(b){ const m={booked:['warn','Belum lunas'],settled:['','Lunas'],done:['','Selesai'],void:['bad','Batal']}; const x=m[b.status]||['',b.status]; return `<span class="pill ${x[0]}">${x[1]}</span>`; }
 function bkKitchenCell(b){
-  const past=b.event_date<new Date().toISOString().slice(0,10);
+  const past=bkPast(b);
   const fmt=d=>new Date(d).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-  if(b.kitchen_sent_at) return `<span class="pill" title="Tiket dapur sudah dibuat">✓ Sudah ke dapur · ${fmt(b.kitchen_sent_at)}</span>${isMgr()?` <a href="#" onclick="bkKitchen('${b.id}',true);return false" style="font-size:12px;color:var(--muted)">kirim ulang</a>`:''}`;
-  if(past&&!isMgr()) return '<span style="font-size:12px;color:var(--muted)">Acara sudah lewat</span>';
+  if(b.kitchen_sent_at) return `<span class="pill" title="Tiket dapur sudah dibuat">✓ Sudah ke dapur · ${fmt(b.kitchen_sent_at)}</span>${(isMgr()&&!past)?` <a href="#" onclick="bkKitchen('${b.id}',true);return false" style="font-size:12px;color:var(--muted)">kirim ulang</a>`:''}`;
+  if(past) return '<span class="pill" title="Acara sudah lewat, data terkunci" style="opacity:.8">🔒 Terkunci · acara sudah lewat</span>';
   return `<button class="btn sec sm" onclick="bkKitchen('${b.id}')">Kirim ke Dapur</button>`;
 }
 async function viewBooking(){
@@ -2746,6 +2768,7 @@ function bkPrintNow(){
 }
 async function bkKitchen(id,force){
   const {data:b}=await sb.from('bookings').select('customer_name,event_date,kitchen_sent_at').eq('id',id).single();
+  if(bkPast(b)){ alert('Acara booking ini sudah lewat, tidak bisa dikirim ke dapur.'); viewBooking(); return; }
   if(b.kitchen_sent_at&&!force){ alert('Booking ini sudah dikirim ke dapur pada '+new Date(b.kitchen_sent_at).toLocaleString('id-ID')+'. Muat ulang halaman Booking.'); viewBooking(); return; }
   if(force){ if(!confirm('Booking ini SUDAH pernah dikirim ke dapur. Kirim ulang akan membuat tiket baru dan makanan dimasak dua kali. Lanjutkan?'))return; }
   else if(!confirm('Kirim pesanan booking ini ke dapur sekarang?'+(b.event_date!==new Date().toISOString().slice(0,10)?'\n\nCatatan: tanggal acara '+b.event_date+', bukan hari ini.':'')))return;
