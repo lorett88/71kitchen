@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.53';
+const APP_VER='2026-07-06.54';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -4038,17 +4038,21 @@ function vcScanUse(){ const v=VCS&&VCS.pending; if(!v)return; POS.pay.vc=v; POS.
 const STLBL={dinein:'Dine In',takeaway:'Take Away',delivery:'Delivery',gofood:'GoFood',grabfood:'GrabFood',shopeefood:'ShopeeFood'};
 const fmtDT=d=>new Date(d).toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const itemsTxt=its=>(its||[]).map(i=>Number(i.qty)+' '+i.name).join(', ');
-async function memberHist(id){
+async function selTry(mk,list){ let last=null; for(const s of list){ const r=await mk(s); if(!r.error)return r; last=r; } return last; }
+function histFail(msgTxt){ openModal('<h2 style="margin-bottom:8px">Riwayat tidak bisa dimuat</h2><div style="background:#fbe9e7;color:#8a1f1a;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5;word-break:break-word">'+esc(msgTxt)+'</div><div class="fhelp" style="margin-top:8px">Kirim tulisan di atas bila masih berulang.</div><div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button></div>'); }
+async function memberHist(id){ try{ await memberHist0(id); }catch(e){ histFail('Kesalahan: '+(e&&e.message||e)); } }
+async function memberHist0(id){
   openModal('<div class="empty">Memuat riwayat...</div>');
   const [m,l,iv]=await Promise.all([
-    sb.from('members').select('id,name,phone,points,valid_from,valid_until,tier:membership_tiers(name,earn_points)').eq('id',id).single(),
+    selTry(s=>sb.from('members').select(s).eq('id',id).single(),['id,name,phone,points,valid_from,valid_until,tier:membership_tiers(name,earn_points)','id,name,phone,points,valid_until,tier:membership_tiers(name)','id,name,phone,points,tier:membership_tiers(name)','id,name,phone,points']),
     sb.from('point_ledger').select('id,change,reason,ref_table,ref_id,created_at').eq('member_id',id).order('created_at',{ascending:false}).range(0,999),
-    sb.from('invoices').select('id,invoice_no,created_at,total,sales_type,status,discount_member,points_redeemed,items:invoice_items(name,qty)').eq('member_id',id).order('created_at',{ascending:false}).range(0,499)]);
-  if(m.error){ openModal('<div class="empty">Gagal memuat: '+esc(m.error.message)+'</div><div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button></div>'); return; }
+    selTry(s=>sb.from('invoices').select(s).eq('member_id',id).order('created_at',{ascending:false}).range(0,499),['id,invoice_no,created_at,total,sales_type,status,discount_member,points_redeemed,items:invoice_items(name,qty)','id,invoice_no,created_at,total,sales_type,status,discount_member,points_redeemed','id,invoice_no,created_at,total,sales_type,status'])]);
+  if(m.error){ histFail('Data member gagal dimuat: '+m.error.message); return; }
   const mem=m.data, led=l.data||[], invs=iv.data||[];
+  const warnQ=[l.error?'poin: '+l.error.message:'',iv.error?'transaksi: '+iv.error.message:''].filter(Boolean);
   const byInv={}; led.filter(x=>x.ref_table==='invoices').forEach(x=>{ (byInv[x.ref_id]=byInv[x.ref_id]||[]).push(x); });
   const sum=r=>led.filter(x=>x.reason===r).reduce((s,x)=>s+Number(x.change),0);
-  const earn=sum('earn'), red=-sum('redeem'), adj=sum('adjust'), calc=earn-red+adj, diff=Number(mem.points)-calc;
+  const earn=sum('earn'), red=Math.abs(sum('redeem')), adj=sum('adjust'), calc=earn-red+adj, diff=Number(mem.points)-calc;
   const paid=invs.filter(x=>x.status!=='void');
   const rows=[
     ...invs.map(x=>({t:x.created_at,kind:'inv',x})),
@@ -4071,11 +4075,13 @@ async function memberHist(id){
    ${mem.tier&&mem.tier.earn_points===false?`<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Tier ${esc(mem.tier.name)} tidak mendapat poin dari transaksi. Riwayat transaksi tetap tercatat.</div>`:''}
    ${adj?`<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Penyesuaian manual: ${adj>=0?'+':''}${fmtn(adj)} poin</div>`:''}
    ${Math.abs(diff)>0.5?`<div style="background:#fbe9e7;color:#8a1f1a;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:8px;line-height:1.5"><b>Saldo tidak cocok dengan riwayat.</b> Saldo ${fmtn(mem.points)}, hitungan riwayat ${fmtn(calc)} (selisih ${fmtn(diff)}). Ada perubahan poin yang tidak tercatat atau riwayat lama sebelum fitur ini.</div>`:''}
+   ${warnQ.length?`<div style="background:#fbe9e7;color:#8a1f1a;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:6px">Sebagian data gagal dimuat (${esc(warnQ.join('; '))}).</div>`:''}
    <div style="max-height:52vh;overflow:auto">${rows.length?rows.map(row).join(''):'<div class="empty">Belum ada transaksi.</div>'}</div>
    ${(l.data||[]).length>=1000||invs.length>=500?'<div style="font-size:11.5px;color:var(--muted);margin-top:6px">Menampilkan data terbaru saja.</div>':''}
    <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button></div>`);
 }
-async function custHist(id){
+async function custHist(id){ try{ await custHist0(id); }catch(e){ histFail('Kesalahan: '+(e&&e.message||e)); } }
+async function custHist0(id){
   openModal('<div class="empty">Memuat riwayat...</div>');
   const [c,o]=await Promise.all([
     sb.from('customers').select('id,name,phone,address').eq('id',id).single(),
