@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.46';
+const APP_VER='2026-07-06.47';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -425,20 +425,20 @@ const CFG={
     rowAction:{label:'Komposisi',fn:'openComposition',show:r=>r.type!=='Jadi'}},
   raw:{table:'raw_materials',title:'Bahan Baku',archive:true,
     fields:[
-      {k:'code',l:'Kode'},{k:'name',l:'Nama',req:true},{k:'category',l:'Kategori'},
-      {k:'kelompok',l:'Kelompok',type:'select',opts:['Makanan','Minuman','Umum']},
+      {k:'code',l:'Kode'},{k:'name',l:'Nama',req:true},
+      {k:'kelompok',l:'Kategori',type:'select',opts:[['Makanan','Bahan baku makanan'],['Minuman','Bahan baku minuman']]},
       {k:'unit_buy',l:'Satuan Beli'},{k:'unit_use',l:'Satuan Pakai'},
       {k:'conversion',l:'Konversi (1 beli = ? pakai)',type:'num'},
       {k:'avg_cost',l:'Harga rata-rata / satuan pakai',type:'num'},
       {k:'stock',l:'Stok (satuan pakai)',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'}],
-    cols:[{k:'name',l:'Nama'},{k:'kelompok',l:'Kel.',badge:{Makanan:'BBF',Minuman:'BBD',Umum:'BB'}},{k:'category',l:'Kategori'},{k:'unit_use',l:'Satuan'},{k:'avg_cost',l:'Harga',num:true,money:true},{k:'last_cost',l:'Terakhir',num:true},{k:'stock',l:'Stok',num:true},{k:'min_stock',l:'Min',num:true}]},
+    cols:[{k:'name',l:'Nama'},{k:'kelompok',l:'Kategori',lbl:{Makanan:'Makanan',Minuman:'Minuman'}},{k:'unit_use',l:'Satuan'},{k:'avg_cost',l:'Harga',num:true,money:true},{k:'last_cost',l:'Terakhir',num:true},{k:'stock',l:'Stok',num:true},{k:'min_stock',l:'Min',num:true}]},
   seasoning:{table:'seasonings',title:'Bumbu',archive:true,
     fields:[
       {k:'code',l:'Kode'},{k:'name',l:'Nama',req:true},
-      {k:'kelompok',l:'Kelompok',type:'select',opts:['Makanan','Minuman','Umum']},
+      {k:'kelompok',l:'Kelompok',type:'select',opts:[['Makanan','Bumbu makanan'],['Minuman','Bumbu minuman'],['Umum','Bumbu umum (dipakai makanan & minuman)']]},
       {k:'unit',l:'Satuan'},{k:'avg_cost',l:'Harga rata-rata/satuan (buatan sendiri: terisi otomatis dari produksi)',type:'num'},
       {k:'stock',l:'Stok',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'},{k:'note',l:'Catatan'}],
-    cols:[{k:'name',l:'Nama'},{k:'kelompok',l:'Kel.',badge:{Makanan:'BUF',Minuman:'BUD',Umum:'BU'}},{k:'unit',l:'Satuan'},{k:'avg_cost',l:'Harga',num:true,money:true},{k:'last_cost',l:'Terakhir',num:true},{k:'stock',l:'Stok',num:true},{k:'min_stock',l:'Min',num:true}],
+    cols:[{k:'name',l:'Nama'},{k:'kelompok',l:'Kelompok',lbl:{Makanan:'Makanan',Minuman:'Minuman',Umum:'Umum'}},{k:'unit',l:'Satuan'},{k:'avg_cost',l:'Harga',num:true,money:true},{k:'last_cost',l:'Terakhir',num:true},{k:'stock',l:'Stok',num:true},{k:'min_stock',l:'Min',num:true}],
     rowAction:{label:'Resep / Produksi',fn:'openSeaRecipe'}},
   supplier:{table:'suppliers',title:'Supplier',archive:true,
     fields:[{k:'name',l:'Nama',req:true},{k:'phone',l:'Telepon'},{k:'note',l:'Catatan'}],
@@ -484,7 +484,7 @@ async function crud(cfg){
     <div style="display:flex;gap:8px;flex-wrap:wrap">${cfg.table==='products'?'<button class="btn sec" onclick="bldOpen(null)">+ Paket bundling</button>':''}<button class="btn" onclick="editRow(CFG.${keyOf(cfg)},null)">+ Tambah</button></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:${legend.length?'6px':'12px'}">
       <input id="cr_q" placeholder="${['nama',cfg.fields.some(f=>f.k==='code')?'kode':'',cfg.fields.some(f=>f.k==='phone')?'no HP':'',cfg.fields.some(f=>f.k==='address')?'alamat':''].filter(Boolean).join(' / ').replace(/^./,x=>x.toUpperCase()).replace(/^/,'Cari ').replace('Cari N','Cari n')}..." style="flex:1;min-width:140px" oninput="CRUD.q=this.value;renderCrud()">
-      ${hasKel?`<select id="cr_kel" style="width:auto" onchange="CRUD.kel=this.value;renderCrud()"><option value="all">Semua kelompok</option><option>Makanan</option><option>Minuman</option><option>Umum</option></select>`:''}
+      ${hasKel?`<select id="cr_kel" style="width:auto" onchange="CRUD.kel=this.value;renderCrud()"><option value="all">${cfg.table==='raw_materials'?'Semua kategori':'Semua kelompok'}</option><option>Makanan</option><option>Minuman</option>${cfg.table==='raw_materials'?'':'<option>Umum</option>'}</select>`:''}
       ${hasCat?`<select id="cr_cat" style="width:auto" onchange="CRUD.cat=this.value;renderCrud()"><option value="all">Semua kategori</option></select>`:''}
       ${cfg.archive?`<select id="cr_st" style="width:auto" onchange="CRUD.st=this.value;renderCrud()"><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="all">Semua</option></select>`:''}
     </div>
@@ -594,11 +594,12 @@ async function editRow(cfg,id){
 }
 const SECMAP={
  products:{code:'Identitas',name:'Identitas',category:'Identitas',type:'Identitas',kitchen:'Identitas',price_dinein:'Harga jual per channel',price_gofood:'Harga jual per channel',price_grabfood:'Harga jual per channel',price_shopeefood:'Harga jual per channel',description:'Tampilan menu pelanggan',image_url:'Tampilan menu pelanggan',self_show:'Tampilan menu pelanggan',tag_kids:'Tampilan menu pelanggan',tag_popular:'Tampilan menu pelanggan',tag_chef:'Tampilan menu pelanggan',avg_cost:'Biaya & stok',stock:'Biaya & stok',min_stock:'Biaya & stok',available:'Status'},
- raw_materials:{code:'Identitas',name:'Identitas',category:'Identitas',kelompok:'Identitas',unit_buy:'Satuan & konversi',unit_use:'Satuan & konversi',conversion:'Satuan & konversi',avg_cost:'Harga',stock:'Stok',min_stock:'Stok'},
+ raw_materials:{code:'Identitas',name:'Identitas',kelompok:'Identitas',unit_buy:'Satuan & konversi',unit_use:'Satuan & konversi',conversion:'Satuan & konversi',avg_cost:'Harga',stock:'Stok',min_stock:'Stok'},
  seasonings:{code:'Identitas',name:'Identitas',kelompok:'Identitas',note:'Identitas',unit:'Satuan',avg_cost:'Harga',stock:'Stok',min_stock:'Stok'},
  members:{phone:'Identitas',name:'Identitas',tier_id:'Identitas',birth_date:'Identitas',address:'Identitas',valid_from:'Masa berlaku',period:'Masa berlaku',points:'Poin'}};
 const HELPMAP={
  products:{self_show:'Pilih Tidak untuk menyembunyikan menu ini dari tamu walau kategorinya dicentang.',price_dinein:'Harga Dine In, Take Away, dan Delivery.',price_gofood:'Kosong = memakai harga Dine In (di POS ditandai *).',price_grabfood:'Kosong = memakai harga Dine In (di POS ditandai *).',price_shopeefood:'Kosong = memakai harga Dine In (di POS ditandai *).'},
+ seasonings:{kelompok:'Umum = dipakai di makanan dan minuman, mis. gula dan garam. Bumbu Umum muncul di pembelian untuk makanan maupun minuman.'},
  raw_materials:{conversion:'Contoh: dibeli per kg, dipakai per gr → isi 1000 (1 kg = 1000 gr).',avg_cost:'Diperbarui otomatis saat pembelian disetujui. Ubah manual hanya untuk koreksi.',stock:'Koreksi stok sebaiknya lewat Stok Opname agar tercatat.'},
  seasonings:{avg_cost:'Bumbu buatan sendiri: terisi otomatis dari produksi.',stock:'Koreksi stok sebaiknya lewat Stok Opname agar tercatat.'},
  members:{period:'Dihitung dari "Mulai berlaku" (kosong = hari ini). Perpanjang: pilih lama baru. Saat mengedit, biarkan kosong bila tidak ingin mengubah masa berlaku. Setelah lewat, diskon tier tidak berlaku di kasir.',birth_date:'Wajib untuk tier yang memakai aturan data lengkap (mis. Silver, Gold). Bronze cukup nama dan No HP.',address:'Wajib untuk tier yang memakai aturan data lengkap. Dipakai juga untuk pesan antar.',points:'Perubahan manual otomatis tercatat di buku poin dan Log Aktivitas.'}};
@@ -809,7 +810,7 @@ function G(r,...names){
   return undefined;
 }
 const IMPMAP={
-  'Bahan Baku':{table:'raw_materials',map:r=>({code:G(r,'Kode'),name:G(r,'Nama Bahan Baku','Nama Bahan','Nama'),category:G(r,'Kategori'),kelompok:(()=>{const k=String(G(r,'Kelompok')||'').trim().toLowerCase();return k.indexOf('min')===0?'Minuman':k.indexOf('umum')===0?'Umum':'Makanan';})(),
+  'Bahan Baku':{table:'raw_materials',map:r=>({code:G(r,'Kode'),name:G(r,'Nama Bahan Baku','Nama Bahan','Nama'),category:null,kelompok:(()=>{const k=String(G(r,'Kategori','Kelompok')||'').trim().toLowerCase();return k.indexOf('min')>=0?'Minuman':'Makanan';})(),
      unit_buy:G(r,'Satuan Beli','Unit Beli')||'-',unit_use:G(r,'Satuan Pakai','Unit Pakai')||'-',conversion:qnum(G(r,'Konversi (1 Satuan Beli = … Satuan Pakai)','Konversi'))||1,
      avg_cost:(inum(G(r,'Harga Beli (per Satuan Beli)','Harga Beli','Harga'))||0)/(qnum(G(r,'Konversi (1 Satuan Beli = … Satuan Pakai)','Konversi'))||1),
      stock:qnum(G(r,'Stok Awal (Satuan Pakai)','Stok Awal','Stok')),min_stock:qnum(G(r,'Stok Minimum (Satuan Pakai)','Stok Minimum','Stok Min'))})},
@@ -1011,8 +1012,8 @@ const IDH='ID (jangan diubah)';
 const FIX={
  'Produk':{table:'products',nameCol:'Nama Produk',cols:[['Kode','code','t'],['Nama Produk','name','t',['Nama']],['Kategori','category','t'],['Jenis','type','jenis'],['Dapur','kitchen','t'],['Harga','price_dinein','n',['Harga Dine In','Harga Jual']],['Harga GoFood','price_gofood','n'],['Harga GrabFood','price_grabfood','n'],['Harga ShopeeFood','price_shopeefood','n'],['Stok Minimum','min_stock','n',['Stok Min']],['Tersedia','available','b']],
    exp:r=>({[IDH]:r.id,'Kode':r.code||'','Nama Produk':r.name,'Kategori':r.category||'','Jenis':r.type||'','Dapur':r.kitchen||'','Harga':Number(r.price_dinein||0),'Harga GoFood':Number(r.price_gofood||0),'Harga GrabFood':Number(r.price_grabfood||0),'Harga ShopeeFood':Number(r.price_shopeefood||0),'Stok Minimum':Number(r.min_stock||0),'Tersedia':r.available===false?'Tidak':'Ya','Stok Saat Ini (info, tidak diimpor)':Number(r.stock||0)})},
- 'Bahan Baku':{table:'raw_materials',nameCol:'Nama Bahan Baku',cols:[['Kode','code','t'],['Nama Bahan Baku','name','t',['Nama Bahan','Nama']],['Kategori','category','t'],['Kelompok','kelompok','kel'],['Satuan Beli','unit_buy','t',['Unit Beli']],['Satuan Pakai','unit_use','t',['Unit Pakai']],['Konversi (1 Satuan Beli = … Satuan Pakai)','conversion','n',['Konversi']],['Harga Beli (per Satuan Beli)','_price','price',['Harga Beli','Harga']],['Stok Minimum (Satuan Pakai)','min_stock','n',['Stok Minimum','Stok Min']]],
-   exp:r=>({[IDH]:r.id,'Kode':r.code||'','Nama Bahan Baku':r.name,'Kategori':r.category||'','Kelompok':r.kelompok||'Makanan','Satuan Beli':r.unit_buy||'','Satuan Pakai':r.unit_use||'','Konversi (1 Satuan Beli = … Satuan Pakai)':Number(r.conversion||1),'Harga Beli (per Satuan Beli)':Math.round(Number(r.avg_cost||0)*Number(r.conversion||1)*100)/100,'Stok Minimum (Satuan Pakai)':Number(r.min_stock||0),'Stok Saat Ini (info, tidak diimpor)':Number(r.stock||0)})},
+ 'Bahan Baku':{table:'raw_materials',nameCol:'Nama Bahan Baku',cols:[['Kode','code','t'],['Nama Bahan Baku','name','t',['Nama Bahan','Nama']],['Kategori','kelompok','kelb',['Kelompok']],['Satuan Beli','unit_buy','t',['Unit Beli']],['Satuan Pakai','unit_use','t',['Unit Pakai']],['Konversi (1 Satuan Beli = … Satuan Pakai)','conversion','n',['Konversi']],['Harga Beli (per Satuan Beli)','_price','price',['Harga Beli','Harga']],['Stok Minimum (Satuan Pakai)','min_stock','n',['Stok Minimum','Stok Min']]],
+   exp:r=>({[IDH]:r.id,'Kode':r.code||'','Nama Bahan Baku':r.name,'Kategori':r.kelompok==='Minuman'?'Minuman':'Makanan','Satuan Beli':r.unit_buy||'','Satuan Pakai':r.unit_use||'','Konversi (1 Satuan Beli = … Satuan Pakai)':Number(r.conversion||1),'Harga Beli (per Satuan Beli)':Math.round(Number(r.avg_cost||0)*Number(r.conversion||1)*100)/100,'Stok Minimum (Satuan Pakai)':Number(r.min_stock||0),'Stok Saat Ini (info, tidak diimpor)':Number(r.stock||0)})},
  'Bumbu':{table:'seasonings',nameCol:'Nama Bumbu',cols:[['Kode','code','t'],['Nama Bumbu','name','t',['Nama']],['Kelompok','kelompok','kel'],['Satuan','unit','t',['Unit','Satuan Pakai']],['Harga Beli (per Satuan)','avg_cost','n',['Harga Beli','Harga']],['Hasil Resep (satuan)','yield_qty','n'],['Stok Minimum (Satuan)','min_stock','n',['Stok Minimum','Stok Min']],['Catatan','note','t']],
    exp:r=>({[IDH]:r.id,'Kode':r.code||'','Nama Bumbu':r.name,'Kelompok':r.kelompok||'Makanan','Satuan':r.unit||'','Harga Beli (per Satuan)':Math.round(Number(r.avg_cost||0)*100)/100,'Harga Terakhir (info, tidak diimpor)':Math.round(Number(r.last_cost||0)*100)/100,'Hasil Resep (satuan)':Number(r.yield_qty||1),'Stok Minimum (Satuan)':Number(r.min_stock||0),'Catatan':r.note||'','Stok Saat Ini (info, tidak diimpor)':Number(r.stock||0)})}
 };
@@ -1052,6 +1053,7 @@ function dxVal(kind,raw,row,spec){
   if(kind==='t'){ const t=String(raw).trim(); return {v:t==='-'?null:t}; }
   if(kind==='n'||kind==='price'){ const n=pnum(raw); if(n===null)return {skip:true}; if(isNaN(n))return {err:'bukan angka: '+raw}; return {v:n}; }
   if(kind==='b'){ const t=String(raw).trim().toLowerCase(); return {v:!['tidak','no','false','0','n'].includes(t)}; }
+  if(kind==='kelb'){ const k=String(raw).trim().toLowerCase(); return {v:k.indexOf('min')>=0?'Minuman':'Makanan'}; }
   if(kind==='kel'){ const k=normKel(raw); return k?{v:k}:{err:'kelompok tidak dikenal: '+raw}; }
   if(kind==='jenis'){ const t=String(raw).trim().toLowerCase(); const m={jadi:'Jadi',resep:'Resep',bundling:'Bundling'}[t]; return m?{v:m}:{err:'jenis harus Jadi/Resep/Bundling: '+raw}; }
 }
@@ -2366,9 +2368,8 @@ function purNew(){ PURLINES=[{cat:'raw_mak',item_id:'',qty:1,total:0}]; openModa
 function renderPurModal(){
   const total=PURLINES.reduce((s,l)=>s+Number(l.total||0),0);
   const opts=(cat,val)=>{ let arr;
-    if(cat==='raw'||cat==='raw_mak')arr=actv(S3.raw).filter(x=>!x.kelompok||x.kelompok==='Makanan'||x.kelompok==='Umum');
-    else if(cat==='raw_min')arr=actv(S3.raw).filter(x=>x.kelompok==='Minuman'||x.kelompok==='Umum');
-    else if(cat==='raw_umum')arr=actv(S3.raw).filter(x=>x.kelompok==='Umum');
+    if(cat==='raw'||cat==='raw_mak'||cat==='raw_umum')arr=actv(S3.raw).filter(x=>!x.kelompok||x.kelompok==='Makanan');
+    else if(cat==='raw_min')arr=actv(S3.raw).filter(x=>x.kelompok==='Minuman');
     else if(cat==='product')arr=actv(S3.prod).filter(p=>p.type==='Jadi');
     else if(cat==='sea_min')arr=actv(S3.sea).filter(s=>s.kelompok==='Minuman'||s.kelompok==='Umum');
     else arr=actv(S3.sea).filter(s=>!s.kelompok||s.kelompok==='Makanan'||s.kelompok==='Umum');
@@ -2380,9 +2381,8 @@ function renderPurModal(){
     return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
         <select onchange="PURLINES[${i}].cat=this.value;PURLINES[${i}].item_id='';renderPurModal()" style="width:140px">
-          <option value="raw_mak" ${(l.cat==='raw'||l.cat==='raw_mak')?'selected':''}>Bahan Makanan</option>
-          <option value="raw_min" ${l.cat==='raw_min'?'selected':''}>Bahan Minuman</option>
-          <option value="raw_umum" ${l.cat==='raw_umum'?'selected':''}>Bahan Umum</option>
+          <option value="raw_mak" ${(l.cat==='raw'||l.cat==='raw_mak'||l.cat==='raw_umum')?'selected':''}>Bahan Baku Makanan</option>
+          <option value="raw_min" ${l.cat==='raw_min'?'selected':''}>Bahan Baku Minuman</option>
           <option value="sea_mak" ${l.cat==='sea_mak'?'selected':''}>Bumbu Makanan</option>
           <option value="sea_min" ${l.cat==='sea_min'?'selected':''}>Bumbu Minuman</option>
           <option value="product" ${l.cat==='product'?'selected':''}>Produk</option></select>
