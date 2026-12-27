@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.47';
+const APP_VER='2026-07-06.51';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -410,6 +410,32 @@ function closeModal(){document.getElementById('modal-bg').style.display='none';i
   mb.addEventListener('click',function(e){if(e.target===mb&&down)closeModal();down=false;});})();
 
 /* ---------- Master data CRUD (generic) ---------- */
+const UNIT_BUY=['gr','liter','ml','ekor','pcs','porsi','pack','sachet','botol','kaleng','dus','karung','ikat','jerigen'];
+const UNIT_USE=['gr','ml','ekor','pcs','porsi','sachet'];
+const UNIT_AUTO={'kg>gr':1000,'liter>ml':1000,'gr>gr':1,'ml>ml':1,'ekor>ekor':1,'pcs>pcs':1,'sachet>sachet':1};
+function unitAuto(){ const b=document.getElementById('f_unit_buy'), u=document.getElementById('f_unit_use'), c=document.getElementById('f_conversion'); if(!b||!u||!c)return; const k=(b.value&&b.value===u.value)?1:UNIT_AUTO[b.value+'>'+u.value]; if(k&&(c.value===''||c.value===(c.dataset.auto||'#'))){ c.value=k; c.dataset.auto=String(k); } }
+const AUTOCODE={
+  products:{deps:['type','kitchen'],pre:v=>v.type==='Bundling'?'PRK':(v.kitchen==='Minuman'?'PRD':'PRF')},
+  raw_materials:{deps:['kelompok'],pre:v=>v.kelompok==='Minuman'?'BBD':'BBF'},
+  seasonings:{deps:['kelompok'],pre:v=>v.kelompok==='Minuman'?'BUD':(v.kelompok==='Umum'?'BUU':'BUF')}
+};
+async function fetchNextCode(table,pre){
+  const {data}=await sb.from(table).select('code').like('code',pre+'-%').limit(2000);
+  let mx=0; (data||[]).forEach(r=>{ const m=new RegExp('^'+pre+'-(\\d+)$').exec(String(r.code||'')); if(m)mx=Math.max(mx,Number(m[1])); });
+  return pre+'-'+String(mx+1).padStart(3,'0');
+}
+async function refreshAutoCode(cfg){
+  const a=AUTOCODE[cfg.table], el=document.getElementById('f_code'); if(!a||!el)return;
+  const v={}; a.deps.forEach(k=>{ const e=document.getElementById('f_'+k); v[k]=e?e.value:''; });
+  const pre=a.pre(v); el.value='…'; const c=await fetchNextCode(cfg.table,pre);
+  if(document.getElementById('f_code')===el){ el.value=c; el.dataset.pre=pre; }
+}
+function wireAutoCode(cfg){ const a=AUTOCODE[cfg.table]; a.deps.forEach(k=>{ const e=document.getElementById('f_'+k); if(e)e.addEventListener('change',()=>refreshAutoCode(cfg)); }); refreshAutoCode(cfg); }
+function dupMsg(cfg,error){ const t=(error.message||'')+' '+(error.details||'');
+  if(/code/i.test(t)&&cfg.fields.some(f=>f.k==='code')) return 'Kode ini sudah dipakai item lain (bisa juga item yang sudah dinonaktifkan). Ganti kodenya, atau kosongkan agar tanpa kode.';
+  if(/phone/i.test(t)) return 'Nomor HP ini sudah terdaftar atas orang lain.';
+  if(/name/i.test(t)) return 'Nama ini sudah dipakai. Gunakan nama lain.';
+  return 'Data ganda: '+error.message; }
 const CFG={
   product:{table:'products',title:'Produk',archive:true,
     fields:[
@@ -426,12 +452,12 @@ const CFG={
   raw:{table:'raw_materials',title:'Bahan Baku',archive:true,
     fields:[
       {k:'code',l:'Kode'},{k:'name',l:'Nama',req:true},
-      {k:'kelompok',l:'Kategori',type:'select',opts:[['Makanan','Bahan baku makanan'],['Minuman','Bahan baku minuman']]},
-      {k:'unit_buy',l:'Satuan Beli'},{k:'unit_use',l:'Satuan Pakai'},
+      {k:'kelompok',l:'Jenis bahan baku',type:'select',opts:[['Makanan','Makanan'],['Minuman','Minuman']]},
+      {k:'unit_buy',l:'Satuan Beli',type:'unit',opts:UNIT_BUY,req:true},{k:'unit_use',l:'Satuan Pakai',type:'unit',opts:UNIT_USE,req:true},
       {k:'conversion',l:'Konversi (1 beli = ? pakai)',type:'num'},
       {k:'avg_cost',l:'Harga rata-rata / satuan pakai',type:'num'},
       {k:'stock',l:'Stok (satuan pakai)',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'}],
-    cols:[{k:'name',l:'Nama'},{k:'kelompok',l:'Kategori',lbl:{Makanan:'Makanan',Minuman:'Minuman'}},{k:'unit_use',l:'Satuan'},{k:'avg_cost',l:'Harga',num:true,money:true},{k:'last_cost',l:'Terakhir',num:true},{k:'stock',l:'Stok',num:true},{k:'min_stock',l:'Min',num:true}]},
+    cols:[{k:'name',l:'Nama'},{k:'kelompok',l:'Jenis',lbl:{Makanan:'Makanan',Minuman:'Minuman'}},{k:'unit_use',l:'Satuan'},{k:'avg_cost',l:'Harga',num:true,money:true},{k:'last_cost',l:'Terakhir',num:true},{k:'stock',l:'Stok',num:true},{k:'min_stock',l:'Min',num:true}]},
   seasoning:{table:'seasonings',title:'Bumbu',archive:true,
     fields:[
       {k:'code',l:'Kode'},{k:'name',l:'Nama',req:true},
@@ -484,7 +510,7 @@ async function crud(cfg){
     <div style="display:flex;gap:8px;flex-wrap:wrap">${cfg.table==='products'?'<button class="btn sec" onclick="bldOpen(null)">+ Paket bundling</button>':''}<button class="btn" onclick="editRow(CFG.${keyOf(cfg)},null)">+ Tambah</button></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:${legend.length?'6px':'12px'}">
       <input id="cr_q" placeholder="${['nama',cfg.fields.some(f=>f.k==='code')?'kode':'',cfg.fields.some(f=>f.k==='phone')?'no HP':'',cfg.fields.some(f=>f.k==='address')?'alamat':''].filter(Boolean).join(' / ').replace(/^./,x=>x.toUpperCase()).replace(/^/,'Cari ').replace('Cari N','Cari n')}..." style="flex:1;min-width:140px" oninput="CRUD.q=this.value;renderCrud()">
-      ${hasKel?`<select id="cr_kel" style="width:auto" onchange="CRUD.kel=this.value;renderCrud()"><option value="all">${cfg.table==='raw_materials'?'Semua kategori':'Semua kelompok'}</option><option>Makanan</option><option>Minuman</option>${cfg.table==='raw_materials'?'':'<option>Umum</option>'}</select>`:''}
+      ${hasKel?`<select id="cr_kel" style="width:auto" onchange="CRUD.kel=this.value;renderCrud()"><option value="all">${cfg.table==='raw_materials'?'Semua jenis':'Semua kelompok'}</option><option>Makanan</option><option>Minuman</option>${cfg.table==='raw_materials'?'':'<option>Umum</option>'}</select>`:''}
       ${hasCat?`<select id="cr_cat" style="width:auto" onchange="CRUD.cat=this.value;renderCrud()"><option value="all">Semua kategori</option></select>`:''}
       ${cfg.archive?`<select id="cr_st" style="width:auto" onchange="CRUD.st=this.value;renderCrud()"><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="all">Semua</option></select>`:''}
     </div>
@@ -577,8 +603,10 @@ async function editRow(cfg,id){
     if(fl.type==='textarea'){ return field(fl.l,`<textarea id="f_${fl.k}" rows="3" maxlength="300" style="width:100%;resize:vertical;font-family:inherit">${v==null?'':esc(v)}</textarea>`); }
     if(fl.type==='image'){ return field(fl.l,`<div id="img_box">${imgBoxHTML(v)}</div><input type="hidden" id="f_${fl.k}" value="${v==null?'':esc(v)}">`); }
     if(fl.type==='date'){ return field(fl.l,`<input id="f_${fl.k}" type="date" value="${v?esc(v):''}">`); }
+    if(fl.type==='unit'){ const o=fl.opts.slice(); const old=v&&!o.includes(v)?v:null; return field(fl.l,`<select id="f_${fl.k}" onchange="unitAuto()"><option value="">— pilih —</option>${o.map(x=>`<option ${v===x?'selected':''}>${esc(x)}</option>`).join('')}${old?`<option selected>${esc(old)}</option>`:''}</select>${old?`<div class="fhelp" style="color:#9a5b1e">Satuan lama "${esc(old)}" tidak ada di daftar. Pilih satuan baku, atau biarkan.</div>`:''}`); }
     if(fl.type==='cat'){ return field(fl.l,`<input id="f_${fl.k}" list="dl_${fl.k}" value="${v==null?'':esc(v)}" placeholder="ketik baru atau pilih"><datalist id="dl_${fl.k}">${catOpts.map(o=>`<option value="${esc(o)}"></option>`).join('')}</datalist>`); }
     if(fl.type==='num'){ return field(fl.l,`<input id="f_${fl.k}" type="text" inputmode="decimal" value="${v==null?'':esc(v)}"${fl.hint?` placeholder="${esc(fl.hint)}"`:''}>`); }
+    if(fl.k==='code'&&!id&&AUTOCODE[cfg.table]){ return field('Kode (otomatis)',`<input id="f_code" type="text" value="" readonly placeholder="terisi otomatis" style="background:var(--bg2,#f3f4f6);font-weight:700">`); }
     return field(fl.l,`<input id="f_${fl.k}" type="text" value="${v==null?'':esc(v)}">`);
   });
   const SM=SECMAP[cfg.table]||{}, HM=HELPMAP[cfg.table]||{}, order=[], groups={};
@@ -591,6 +619,7 @@ async function editRow(cfg,id){
     <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button>
     <button class="btn" onclick='saveRow(CFG.${keyOf(cfg)},${id?JSON.stringify(id):'null'})'>Simpan</button></div>`);
   if(cfg.table==='promos')promoSum();
+  if(!id&&AUTOCODE[cfg.table])wireAutoCode(cfg);
 }
 const SECMAP={
  products:{code:'Identitas',name:'Identitas',category:'Identitas',type:'Identitas',kitchen:'Identitas',price_dinein:'Harga jual per channel',price_gofood:'Harga jual per channel',price_grabfood:'Harga jual per channel',price_shopeefood:'Harga jual per channel',description:'Tampilan menu pelanggan',image_url:'Tampilan menu pelanggan',self_show:'Tampilan menu pelanggan',tag_kids:'Tampilan menu pelanggan',tag_popular:'Tampilan menu pelanggan',tag_chef:'Tampilan menu pelanggan',avg_cost:'Biaya & stok',stock:'Biaya & stok',min_stock:'Biaya & stok',available:'Status'},
@@ -676,12 +705,15 @@ async function saveRow(cfg,id){
     if(rec.tier_id){ const {data:tr}=await sb.from('membership_tiers').select('name,req_profile').eq('id',rec.tier_id).maybeSingle();
       if(tr&&tr.req_profile){ if(!rec.birth_date){ msg('m-msg','Tier '+tr.name+' wajib mengisi Tanggal lahir.','err'); return; } if(!(rec.address||'').trim()){ msg('m-msg','Tier '+tr.name+' wajib mengisi Alamat.','err'); return; } } }
   }
+  if(rec.code==='…') rec.code=null;
+  if(cfg.table==='raw_materials'&&rec.unit_buy&&rec.unit_buy===rec.unit_use) rec.conversion=1;
   if(cfg.table==='customers'&&rec.phone){ rec.phone=String(rec.phone).replace(/[^0-9+]/g,'')||null; }
   if(cfg.table==='promos'){ if(rec.scope==='product'&&!(rec.product_ids||[]).length){ msg('m-msg','Pilih minimal 1 menu, atau ubah "Berlaku untuk" menjadi Semua menu.','err'); return; } if(!(Number(rec.value)>0)){ msg('m-msg','Isi nilai potongan.','err'); return; } if(rec.calc==='percent'&&Number(rec.value)>100){ msg('m-msg','Persen tidak boleh lebih dari 100.','err'); return; } }
   msg('m-msg','Menyimpan...','');
   const q = id ? sb.from(cfg.table).update(rec).eq('id',id) : sb.from(cfg.table).insert(rec);
-  const {error}=await q;
-  if(error){ msg('m-msg',error.code==='23505'?'Nomor HP ini sudah terdaftar atas pelanggan lain.':'Gagal: '+error.message,'err'); return; }
+  let {error}=await q;
+  if(error&&error.code==='23505'&&!id&&AUTOCODE[cfg.table]&&/code/i.test((error.message||'')+(error.details||''))){ const a=AUTOCODE[cfg.table]; const pre=(document.getElementById('f_code')||{dataset:{}}).dataset.pre; if(pre){ rec.code=await fetchNextCode(cfg.table,pre); ({error}=await sb.from(cfg.table).insert(rec)); } }
+  if(error){ msg('m-msg',error.code==='23505'?dupMsg(cfg,error):'Gagal: '+error.message,'err'); return; }
   closeModal();
   if(!id&&ACT_TBLS.includes(cfg.table)&&ME.role!=='owner'){ window.NEXT_ST='all'; alert('Tersimpan, tetapi masih NONAKTIF. Untuk mengaktifkan, klik "Ajukan aktif" pada baris item ini. Owner akan menyetujui.'); }
   crudKeep(cfg);
@@ -2390,7 +2422,7 @@ function renderPurModal(){
         ${PURLINES.length>1?`<button class="btn ghost sm" onclick="PURLINES.splice(${i},1);renderPurModal()" title="Hapus">✕</button>`:''}
       </div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
-        <div><div style="font-size:11px;color:var(--muted);margin-bottom:3px">Jumlah beli${u?' ('+esc(u)+')':''}</div>
+        <div><div style="font-size:11px;color:var(--muted);margin-bottom:3px">Jumlah beli${u?' ('+esc(u)+(u==='gr'?' · 1 kg = 1000':'')+')':''}</div>
           <input type="text" inputmode="decimal" value="${l.qty||''}" placeholder="mis. 0,5" style="width:110px" onchange="PURLINES[${i}].qty=qnum(this.value);renderPurModal()"></div>
         <div><div style="font-size:11px;color:var(--muted);margin-bottom:3px">Harga beli (Rp) <b>total yang dibayar</b></div>
           <input type="text" inputmode="numeric" value="${l.total||''}" placeholder="mis. 20000" style="width:150px" onchange="PURLINES[${i}].total=inum(this.value);renderPurModal()"></div>
