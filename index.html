@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.41';
+const APP_VER='2026-07-06.42';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -447,12 +447,14 @@ const CFG={
     cols:[{k:'name',l:'Nama'},{k:'discount_pct',l:'Diskon %',num:true},{k:'note',l:'Catatan'}]},
   customer:{table:'customers',title:'Pelanggan',archive:true,
     fields:[{k:'name',l:'Nama',req:true},{k:'phone',l:'No HP / WhatsApp'},{k:'address',l:'Alamat'},{k:'note',l:'Catatan (mis. langganan DO, patokan alamat)'}],
-    cols:[{k:'name',l:'Nama'},{k:'phone',l:'No HP'},{k:'address',l:'Alamat'},{k:'note',l:'Catatan'}]},
+    cols:[{k:'name',l:'Nama'},{k:'phone',l:'No HP'},{k:'address',l:'Alamat'},{k:'note',l:'Catatan'}],
+    rowAction:{label:'Riwayat',fn:'custHist'}},
   member:{table:'members',title:'Member',select:'*, tier:membership_tiers(name)',
     fields:[{k:'phone',l:'No HP',req:true},{k:'name',l:'Nama'},
       {k:'tier_id',l:'Tier',type:'fk',fkTable:'membership_tiers',fkLabel:'name'},
       {k:'points',l:'Poin',type:'num'}],
-    cols:[{k:'name',l:'Nama'},{k:'phone',l:'No HP'},{k:'tier',l:'Tier',fk:true},{k:'points',l:'Poin',num:true}]},
+    cols:[{k:'name',l:'Nama'},{k:'phone',l:'No HP'},{k:'tier',l:'Tier',fk:true},{k:'points',l:'Poin',num:true}],
+    rowAction:{label:'Riwayat',fn:'memberHist'}},
   promo:{table:'promos',title:'Promo',select:'*, product:products(name)',
     fields:[{k:'name',l:'Nama program',req:true},
       {k:'calc',l:'Jenis potongan',type:'select',opts:[['percent','Persen (%)'],['nominal','Rupiah (Rp)']]},
@@ -468,7 +470,7 @@ const CFG={
 let CRUD={q:'',cat:'all',kel:'all',st:'active',data:[],cfg:null};
 async function crud(cfg){
   const c=document.getElementById('content');
-  CRUD={q:'',cat:'all',kel:'all',st:cfg.archive?'active':'all',data:[],cfg};
+  CRUD={q:'',cat:'all',kel:'all',st:window.NEXT_ST||(cfg.archive?'active':'all'),data:[],cfg}; window.NEXT_ST=null;
   const hasCat=cfg.fields.some(f=>f.k==='category');
   const hasKel=cfg.fields.some(f=>f.k==='kelompok');
   const legend=[]; (cfg.cols||[]).forEach(co=>{ if(co.dot){ legend.push('\u25cf hijau = tersedia'); } });
@@ -478,10 +480,13 @@ async function crud(cfg){
       <input id="cr_q" placeholder="${['nama',cfg.fields.some(f=>f.k==='code')?'kode':'',cfg.fields.some(f=>f.k==='phone')?'no HP':'',cfg.fields.some(f=>f.k==='address')?'alamat':''].filter(Boolean).join(' / ').replace(/^./,x=>x.toUpperCase()).replace(/^/,'Cari ').replace('Cari N','Cari n')}..." style="flex:1;min-width:140px" oninput="CRUD.q=this.value;renderCrud()">
       ${hasKel?`<select style="width:auto" onchange="CRUD.kel=this.value;renderCrud()"><option value="all">Semua kelompok</option><option>Makanan</option><option>Minuman</option><option>Umum</option></select>`:''}
       ${hasCat?`<select id="cr_cat" style="width:auto" onchange="CRUD.cat=this.value;renderCrud()"><option value="all">Semua kategori</option></select>`:''}
-      ${cfg.archive?`<select style="width:auto" onchange="CRUD.st=this.value;renderCrud()"><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="all">Semua</option></select>`:''}
+      ${cfg.archive?`<select id="cr_st" style="width:auto" onchange="CRUD.st=this.value;renderCrud()"><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="all">Semua</option></select>`:''}
     </div>
     ${legend.length?`<div style="font-size:11px;color:var(--muted);margin-bottom:10px">${legend.join(' \u00b7 ')}</div>`:''}
-    <div class="panel" id="tbl"><div class="empty">Memuat...</div></div>`;
+    <div id="act-box"></div><div class="panel" id="tbl"><div class="empty">Memuat...</div></div>`;
+  const ss0=document.getElementById('cr_st'); if(ss0)ss0.value=CRUD.st;
+  await loadActReq(cfg.table);
+  if(ME.role==='owner') loadActBox();
   const {data,error}=await sb.from(cfg.table).select(cfg.select||'*').order('name');
   const tbl=document.getElementById('tbl');
   if(error){ tbl.innerHTML=`<div class="empty">Gagal memuat: ${esc(error.message)}</div>`; return; }
@@ -504,11 +509,14 @@ function renderCrud(){
   if(!CRUD.data.length){ tbl.innerHTML=`<div class="empty">Belum ada data. Tambah manual atau lewat Impor Excel.</div>`; return; }
   if(!data.length){ tbl.innerHTML=`<div class="empty">Tidak ada data yang cocok dengan pencarian/filter.</div>`; return; }
   const kid=keyOf(cfg), J=x=>JSON.stringify(x);
-  const btns=(r,archived)=>(cfg.table==='products'&&r.type==='Bundling'&&!archived)?`<button class="btn sm" onclick='bldOpen(${J(r.id)})'>Ubah Paket</button><button class="btn sec sm" onclick='nonaktifRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Nonaktifkan</button>`:`${cfg.rowAction&&!archived&&(!cfg.rowAction.show||cfg.rowAction.show(r))?`<button class="btn sec sm" onclick='${cfg.rowAction.fn}(${J(r.id)})'>${cfg.rowAction.label}</button>`:''}<button class="btn sec sm" onclick='editRow(CFG.${kid},${J(r.id)})'>Edit</button>${archived?`<button class="btn sec sm" onclick='restoreRow("${cfg.table}",${J(r.id)})'>Aktifkan</button>`:(cfg.archive?`<button class="btn sec sm" onclick='nonaktifRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Nonaktifkan</button>`:'')}${ME.role==='owner'?`<button class="btn danger sm" onclick='delRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Hapus</button>`:(DELREQ_TABLES.includes(cfg.table)?`<button class="btn ghost sm" onclick='reqDelete("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Ajukan hapus</button>`:'')}`;
+  const actLbl=(c,want)=>ACT_TBLS.includes(c.table)&&ME.role!=='owner'?(want?'Ajukan aktif':'Ajukan nonaktif'):(want?'Aktifkan':'Nonaktifkan');
+  const btns=(r,archived)=>(cfg.table==='products'&&r.type==='Bundling'&&!archived)?`<button class="btn sm" onclick='bldOpen(${J(r.id)})'>Ubah Paket</button>${ACTREQ[r.id]?'':`<button class="btn sec sm" onclick='nonaktifRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>${actLbl(cfg,false)}</button>`}`:`${cfg.rowAction&&!archived&&(!cfg.rowAction.show||cfg.rowAction.show(r))?`<button class="btn sec sm" onclick='${cfg.rowAction.fn}(${J(r.id)})'>${cfg.rowAction.label}</button>`:''}<button class="btn sec sm" onclick='editRow(CFG.${kid},${J(r.id)})'>Edit</button>${archived?`${ACTREQ[r.id]?'':`<button class="btn sec sm" onclick='restoreRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>${actLbl(cfg,true)}</button>`}`:(cfg.archive?`${ACTREQ[r.id]?'':`<button class="btn sec sm" onclick='nonaktifRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>${actLbl(cfg,false)}</button>`}`:'')}${ME.role==='owner'?`<button class="btn danger sm" onclick='delRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Hapus</button>`:(DELREQ_TABLES.includes(cfg.table)?`<button class="btn ghost sm" onclick='reqDelete("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Ajukan hapus</button>`:'')}`;
   const warn=r=>{ let w=''; const isMat=(cfg.table==='raw_materials'||cfg.table==='seasonings');
     if(isMat){ const st=Number(r.stock||0), mn=Number(r.min_stock||0);
       if(st<0)w+='<span class="wpill">Stok minus</span>'; else if(mn>0&&st<mn)w+='<span class="wpill" style="background:#fcefe2;color:#9a5b1e">Stok rendah</span>';
       if(!(Number(r.avg_cost)>0))w+='<span class="wpill" style="background:#fcefe2;color:#9a5b1e">Harga kosong</span>'; }
+    if(ACTREQ[r.id])w+=`<span class="wpill" style="background:#fcefe2;color:#9a5b1e">Menunggu owner: ${ACTREQ[r.id].want_active?'aktifkan':'nonaktifkan'}</span>`;
+    if(cfg.table==='products'&&r.type==='Bundling'){ const t=bkTodayISO(); if(r.bundle_start&&r.bundle_start>t)w+=`<span class="wpill" style="background:#e3efeb;color:#165c50">Mulai ${r.bundle_start}</span>`; else if(r.bundle_end&&r.bundle_end<t)w+=`<span class="wpill" style="background:#fbe9e7;color:#a12622">Periode berakhir ${r.bundle_end}</span>`; else if(r.bundle_start||r.bundle_end)w+=`<span class="wpill" style="background:#e3efeb;color:#165c50">Periode ${r.bundle_start||'…'} s/d ${r.bundle_end||'…'}</span>`; }
     if(cfg.table==='products'&&!(Number(r.price_dinein)>0))w+='<span class="wpill" style="background:#fcefe2;color:#9a5b1e">Harga kosong</span>';
     return w; };
   const cell=(co,r)=>{ let v=r[co.k];
@@ -652,7 +660,9 @@ async function saveRow(cfg,id){
   const q = id ? sb.from(cfg.table).update(rec).eq('id',id) : sb.from(cfg.table).insert(rec);
   const {error}=await q;
   if(error){ msg('m-msg',error.code==='23505'?'Nomor HP ini sudah terdaftar atas pelanggan lain.':'Gagal: '+error.message,'err'); return; }
-  closeModal(); crud(cfg);
+  closeModal();
+  if(!id&&ACT_TBLS.includes(cfg.table)&&ME.role!=='owner'){ window.NEXT_ST='all'; alert('Tersimpan, tetapi masih NONAKTIF. Untuk mengaktifkan, klik "Ajukan aktif" pada baris item ini. Owner akan menyetujui.'); }
+  crud(cfg);
 }
 async function delRow(table,id,name){
   if(ME.role!=='owner'){ alert('Hapus hanya oleh owner. Gunakan Nonaktifkan atau Ajukan hapus.'); return; }
@@ -673,23 +683,17 @@ async function delRow(table,id,name){
   }
   if(cfg) crud(cfg);
 }
-async function restoreRow(table,id){
-  const {error}=await sb.from(table).update({active:true}).eq('id',id);
-  if(error){ alert('Gagal memulihkan: '+error.message); return; }
-  const key=Object.keys(CFG).find(k=>CFG[k].table===table);
-  if(key) crud(CFG[key]);
-}
 
 /* ---------- Dashboard ---------- */
 async function viewDashboard(){
   const c=document.getElementById('content');
   c.innerHTML=`<div class="cards" id="stats"></div>${isMgr()?'<div id="pend-box"></div>':''}
     ${isMgr()?'<div class="pagehead"><h2>Permintaan Void</h2></div><div class="panel" id="vr-box" style="margin-bottom:16px"><div class="empty">Memuat...</div></div>':''}
-    <div id="av-box"></div>
+    <div id="av-box"></div><div id="act-box"></div>
     <div class="pagehead"><h2>Stok di bawah minimum</h2></div>
     <div class="panel" id="low"><div class="empty">Memuat...</div></div>`;
   if(isMgr()){ loadVoidReq(); loadPending(); }
-  loadAvailBox();
+  loadAvailBox(); if(ME.role==='owner')loadActBox();
   const [pr,raw,sea]=await Promise.all([
     sb.from('products').select('id,name,stock,min_stock,type'),
     sb.from('raw_materials').select('id,name,stock,min_stock,unit_use').neq('active',false),
@@ -1479,6 +1483,7 @@ const SVG_STAR='<svg viewBox="0 0 24 24" width="14" height="14" style="color:#b7
 const SVG_THUMB='<svg viewBox="0 0 24 24" width="14" height="14" style="color:#b0402f"><path fill="currentColor" d="M2 10h4v11H2zM8 10l4-8c1.7 0 3 1.3 3 3v3h5.2c1.2 0 2.1 1.1 1.9 2.3l-1.3 8c-.2 1-1 1.7-2 1.7H8z"/></svg>';
 function posTags(p){ const a=[]; if(p.tag_kids)a.push('<b title="Menu anak" style="font-size:10px;color:#2a78c4;letter-spacing:.02em">KIDS</b>'); if(p.tag_popular)a.push('<span title="Populer" style="display:inline-flex">'+SVG_STAR+'</span>'); if(p.tag_chef)a.push('<span title="Rekomendasi Chef" style="display:inline-flex">'+SVG_THUMB+'</span>'); return a.length?`<div style="position:absolute;top:6px;right:6px;display:flex;gap:4px;align-items:center">${a.join('')}</div>`:''; }
 /* ---- Paket bundling: isi & potongan ---- */
+function bunLive(p){ if(p.type!=='Bundling')return true; const t=bkTodayISO(); return !(p.bundle_start&&p.bundle_start>t)&&!(p.bundle_end&&p.bundle_end<t); }
 function bunList(pid){ return (POS.bun&&POS.bun[pid])||[]; }
 function bunText(pid){ return bunList(pid).map(c=>{const cp=POS.products.find(x=>x.id===c.component_id); return Number(c.qty)+' '+(cp?cp.name:'?');}).join(', '); }
 function bunSave(p,st){ const bl=bunList(p.id); if(p.type!=='Bundling'||!bl.length)return 0; let n=0;
@@ -1491,7 +1496,7 @@ function posKitExpand(items){ const out=[]; items.forEach(i=>{ const p=POS.produ
 function renderPosGrid(){
   const g=document.getElementById('pos-grid'); if(!g)return;
   const st=posCurType();
-  const list=POS.products.filter(p=>(POS.cat==='all'||(POS.cat==='__paket'?p.type==='Bundling':p.category===POS.cat))&&prodAvailOn(p,st));
+  const list=POS.products.filter(p=>bunLive(p)&&(POS.cat==='all'||(POS.cat==='__paket'?p.type==='Bundling':p.category===POS.cat))&&prodAvailOn(p,st));
   g.innerHTML=list.map(p=>{const avail=p.available!==false;
     return `<button ${avail?'':'disabled'} onclick="posAdd('${p.id}')" style="position:relative;text-align:left;padding:10px;border:1px solid var(--line);border-radius:10px;background:${avail?'#fff':'#f4f4f2'};opacity:${avail?1:.55};cursor:${avail?'pointer':'not-allowed'}">
       ${p.type==='Bundling'&&bunSave(p,st)?`<span style="position:absolute;top:-7px;right:8px;background:#1d7a4a;color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 7px">Hemat ${rpK(bunSave(p,st))}</span>`:''}${posTags(p)}<div style="font-weight:600;font-size:13px${(p.tag_kids||p.tag_popular||p.tag_chef)?';padding-right:'+((p.tag_kids?30:0)+((p.tag_popular?1:0)+(p.tag_chef?1:0))*18)+'px':''}">${esc(p.name)}</div><div style="color:var(--muted);font-size:12px;margin-top:2px">${rp(prodPrice(p,st))}${prodPriceMissing(p,st)?'<span style="color:#9a5b1e"> *</span>':''}${avail?'':' · habis'}</div>${p.type==='Bundling'&&bunList(p.id).length?`<div style="color:var(--muted);font-size:10.5px;margin-top:3px;line-height:1.3">${esc(bunText(p.id))}</div>`:''}</button>`;
@@ -3213,11 +3218,53 @@ async function posSplitSave(){
 /* Void item yang sudah ke dapur — perlu otorisasi manager */
 /* ===== Hapus owner-only, kategori, persetujuan owner, log ===== */
 const DELREQ_TABLES=['products','raw_materials','seasonings','suppliers','members','promos','membership_tiers'];
-async function nonaktifRow(table,id,name){
-  if(!confirm('Nonaktifkan "'+name+'"? Data & riwayat tetap aman; item disembunyikan dari pilihan baru. Bisa diaktifkan lagi.'))return;
-  const {error}=await sb.from(table).update({active:false}).eq('id',id);
+const ACT_TBLS=['products','raw_materials','seasonings'];
+let ACTREQ={};
+async function loadActReq(table){
+  ACTREQ={}; if(!ACT_TBLS.includes(table))return;
+  const {data}=await sb.from('activation_requests').select('id,item_id,want_active,reason,requested_by_name').eq('tbl',table).eq('status','requested');
+  (data||[]).forEach(x=>{ACTREQ[x.item_id]=x;});
+}
+function actReload(table){ const key=Object.keys(CFG).find(k=>CFG[k].table===table); if(key)crud(CFG[key]); }
+async function restoreRow(table,id,name){ await actToggle(table,id,name||'',true); }
+async function nonaktifRow(table,id,name){ await actToggle(table,id,name,false); }
+async function actToggle(table,id,name,want){
+  if(!ACT_TBLS.includes(table)){
+    if(!want&&!confirm('Nonaktifkan "'+name+'"? Data & riwayat tetap aman. Bisa diaktifkan lagi.'))return;
+    const {data,error}=await sb.from(table).update({active:want}).eq('id',id).select('id');
+    if(error||!(data&&data.length)){ alert('Gagal: '+(error?error.message:'tidak ada perubahan (tidak punya izin?)')); return; }
+    actReload(table); return; }
+  if(ME.role==='owner'){
+    if(!confirm((want?'Aktifkan "':'Nonaktifkan "')+name+'"?'+(want?'':' Data & riwayat tetap aman; item disembunyikan dari pilihan baru. Bisa diaktifkan lagi.')))return;
+    const {error}=await sb.rpc('set_item_active',{p_tbl:table,p_id:id,p_active:want});
+    if(error){ alert('Gagal: '+error.message); return; }
+    actReload(table); return; }
+  openModal(`<h2 style="margin-bottom:8px">${want?'Ajukan aktivasi':'Ajukan nonaktif'}</h2>
+    <div style="font-size:13px;margin-bottom:8px"><b>${esc(name)}</b><br><span style="color:var(--muted)">Yang boleh ${want?'mengaktifkan':'menonaktifkan'} hanya owner. Permintaan ini menunggu persetujuan owner.</span></div>
+    ${field('Alasan (wajib)','<input id="ar_reason" placeholder="mis. menu baru siap dijual / bahan tidak dipakai lagi">')}
+    <div id="ar-msg" class="msg"></div>
+    <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn" onclick="actRequest('${table}','${id}',${want})">Kirim permintaan</button></div>`);
+}
+async function actRequest(table,id,want){
+  const r=(document.getElementById('ar_reason').value||'').trim();
+  if(r.length<3){ msg('ar-msg','Alasan wajib diisi.','err'); return; }
+  const {error}=await sb.rpc('request_activation',{p_tbl:table,p_id:id,p_want:want,p_reason:r});
+  if(error){ msg('ar-msg','Gagal: '+error.message,'err'); return; }
+  closeModal(); alert('Permintaan terkirim. Menunggu persetujuan owner.'); actReload(table);
+}
+async function loadActBox(){
+  const box=document.getElementById('act-box'); if(!box||ME.role!=='owner')return;
+  const {data}=await sb.from('activation_requests').select('id,tbl,item_name,want_active,reason,requested_by_name,requested_at').eq('status','requested').order('requested_at');
+  const L={products:'Produk/Paket',raw_materials:'Bahan baku',seasonings:'Bumbu'};
+  box.innerHTML=(data||[]).length?`<div style="background:#fcefe2;border-radius:10px;padding:10px 12px;margin-bottom:12px"><div style="font-weight:700;color:#7a4510;margin-bottom:6px">Permintaan menunggu persetujuan (${data.length})</div>
+   ${data.map(x=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid rgba(0,0,0,.08)"><div style="flex:1;min-width:200px;font-size:13px"><b>${x.want_active?'Aktifkan':'Nonaktifkan'}</b> ${esc(x.item_name||'?')} <span style="color:var(--muted)">· ${L[x.tbl]||x.tbl}</span><div style="font-size:12px;color:var(--muted)">${esc(x.requested_by_name||'?')} · ${new Date(x.requested_at).toLocaleString('id-ID')} · "${esc(x.reason||'')}"</div></div>
+     <button class="btn sm" onclick="actDecide('${x.id}',true)">Setujui</button><button class="btn danger sm" onclick="actDecide('${x.id}',false)">Tolak</button></div>`).join('')}</div>`:'';
+}
+async function actDecide(id,ok){
+  let note=null; if(!ok){ note=prompt('Catatan penolakan (boleh kosong):')||null; }
+  const {error}=await sb.rpc('decide_activation',{p_id:id,p_approve:ok,p_note:note});
   if(error){ alert('Gagal: '+error.message); return; }
-  const key=Object.keys(CFG).find(k=>CFG[k].table===table); if(key)crud(CFG[key]);
+  if(document.getElementById('tbl')&&CRUD.cfg) crud(CRUD.cfg); else { loadActBox(); }
 }
 function reqDelete(table,id,name){
   openModal(`<h2 style="margin-bottom:8px">Ajukan Hapus ke Owner</h2><p style="margin:0 0 10px;font-size:13px;color:var(--muted)">Hanya owner yang boleh menghapus permanen. Permintaan untuk "<b>${esc(name)}</b>" akan masuk ke halaman Persetujuan Owner. Jika hanya tidak dipakai lagi, lebih aman <b>Nonaktifkan</b>.</p>
@@ -3470,6 +3517,69 @@ async function compoAddRecipe(){
 }
 async function compoDelRecipe(id){ await sb.from('recipe_items').delete().eq('id',id); renderCompo(); }
 
+
+/* ==================== RIWAYAT MEMBER & PELANGGAN ==================== */
+const STLBL={dinein:'Dine In',takeaway:'Take Away',delivery:'Delivery',gofood:'GoFood',grabfood:'GrabFood',shopeefood:'ShopeeFood'};
+const fmtDT=d=>new Date(d).toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const itemsTxt=its=>(its||[]).map(i=>Number(i.qty)+' '+i.name).join(', ');
+async function memberHist(id){
+  openModal('<div class="empty">Memuat riwayat...</div>');
+  const [m,l,iv]=await Promise.all([
+    sb.from('members').select('id,name,phone,points,tier:membership_tiers(name)').eq('id',id).single(),
+    sb.from('point_ledger').select('id,change,reason,ref_table,ref_id,created_at').eq('member_id',id).order('created_at',{ascending:false}).range(0,999),
+    sb.from('invoices').select('id,invoice_no,created_at,total,sales_type,status,discount_member,points_redeemed,items:invoice_items(name,qty)').eq('member_id',id).order('created_at',{ascending:false}).range(0,499)]);
+  if(m.error){ openModal('<div class="empty">Gagal memuat: '+esc(m.error.message)+'</div><div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button></div>'); return; }
+  const mem=m.data, led=l.data||[], invs=iv.data||[];
+  const byInv={}; led.filter(x=>x.ref_table==='invoices').forEach(x=>{ (byInv[x.ref_id]=byInv[x.ref_id]||[]).push(x); });
+  const sum=r=>led.filter(x=>x.reason===r).reduce((s,x)=>s+Number(x.change),0);
+  const earn=sum('earn'), red=-sum('redeem'), adj=sum('adjust'), calc=earn-red+adj, diff=Number(mem.points)-calc;
+  const paid=invs.filter(x=>x.status!=='void');
+  const rows=[
+    ...invs.map(x=>({t:x.created_at,kind:'inv',x})),
+    ...led.filter(x=>x.ref_table!=='invoices').map(x=>({t:x.created_at,kind:'led',x}))
+  ].sort((a,b)=>new Date(b.t)-new Date(a.t));
+  const row=r=>{
+    if(r.kind==='inv'){ const x=r.x, ls=byInv[x.id]||[]; const e=ls.filter(a=>a.reason==='earn').reduce((s,a)=>s+Number(a.change),0), d=ls.filter(a=>a.reason==='redeem').reduce((s,a)=>s+Number(a.change),0);
+      return `<div style="padding:8px 0;border-bottom:1px solid var(--line);${x.status==='void'?'opacity:.55':''}"><div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><b>${esc(x.invoice_no)}${x.status==='void'?' <span class="pill bad" style="font-size:10px">VOID</span>':''}</b><span>${rp(x.total)}</span></div>
+       <div style="font-size:11.5px;color:var(--muted)">${fmtDT(x.created_at)} · ${esc(STLBL[x.sales_type]||x.sales_type)}</div><div style="font-size:12px;margin-top:2px">${esc(itemsTxt(x.items))}</div>
+       <div style="font-size:12px;margin-top:3px;display:flex;gap:10px;flex-wrap:wrap">${e?`<span style="color:#1d7a4a;font-weight:600">+${fmtn(e)} poin</span>`:`<span style="color:var(--muted)">${['gofood','grabfood','shopeefood'].includes(x.sales_type)?'tanpa poin (online)':'tidak dapat poin'}</span>`}${d?`<span style="color:#a12622;font-weight:600">${fmtn(d)} poin dipakai</span>`:''}${Number(x.discount_member)>0?`<span style="color:var(--muted)">diskon member ${rp(x.discount_member)}</span>`:''}</div></div>`; }
+    const x=r.x; return `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;font-size:13px"><b>${x.reason==='adjust'?'Penyesuaian manual':esc(x.reason)}</b><span style="font-weight:600;color:${Number(x.change)>=0?'#1d7a4a':'#a12622'}">${Number(x.change)>=0?'+':''}${fmtn(x.change)} poin</span></div><div style="font-size:11.5px;color:var(--muted)">${fmtDT(x.created_at)}${x.ref_table?' · '+esc(x.ref_table):''}</div></div>`; };
+  openModal(`<h2 style="margin-bottom:2px">Riwayat member</h2>
+   <div style="font-size:13px;margin-bottom:8px"><b>${esc(mem.name||'(tanpa nama)')}</b> · ${esc(mem.phone||'')}${mem.tier?' · '+esc(mem.tier.name):''}</div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:8px">
+    <div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">Poin sekarang</div><b style="font-size:16px">${fmtn(mem.points)}</b></div>
+    <div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">Total didapat</div><b style="font-size:16px;color:#1d7a4a">${fmtn(earn)}</b></div>
+    <div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">Total dipakai</div><b style="font-size:16px;color:#a12622">${fmtn(red)}</b></div>
+    <div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">Transaksi</div><b style="font-size:16px">${paid.length}</b><div style="font-size:11px;color:var(--muted)">${rp(paid.reduce((s,x)=>s+Number(x.total),0))}</div></div></div>
+   ${adj?`<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Penyesuaian manual: ${adj>=0?'+':''}${fmtn(adj)} poin</div>`:''}
+   ${Math.abs(diff)>0.5?`<div style="background:#fbe9e7;color:#8a1f1a;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:8px;line-height:1.5"><b>Saldo tidak cocok dengan riwayat.</b> Saldo ${fmtn(mem.points)}, hitungan riwayat ${fmtn(calc)} (selisih ${fmtn(diff)}). Ada perubahan poin yang tidak tercatat atau riwayat lama sebelum fitur ini.</div>`:''}
+   <div style="max-height:52vh;overflow:auto">${rows.length?rows.map(row).join(''):'<div class="empty">Belum ada transaksi.</div>'}</div>
+   ${(l.data||[]).length>=1000||invs.length>=500?'<div style="font-size:11.5px;color:var(--muted);margin-top:6px">Menampilkan data terbaru saja.</div>':''}
+   <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button></div>`);
+}
+async function custHist(id){
+  openModal('<div class="empty">Memuat riwayat...</div>');
+  const [c,o]=await Promise.all([
+    sb.from('customers').select('id,name,phone,address').eq('id',id).single(),
+    sb.from('orders').select('id,sales_type,table_no,created_at,status').eq('customer_id',id).order('created_at',{ascending:false}).range(0,499)]);
+  if(c.error){ openModal('<div class="empty">Gagal memuat: '+esc(c.error.message)+'</div><div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button></div>'); return; }
+  const ords=o.data||[]; let invs=[];
+  if(ords.length){ const r=await sb.from('invoices').select('id,order_id,invoice_no,created_at,total,sales_type,status,items:invoice_items(name,qty)').in('order_id',ords.map(x=>x.id)).order('created_at',{ascending:false}); invs=r.data||[]; }
+  const ok=invs.filter(x=>x.status!=='void'), open=ords.filter(x=>x.status==='open');
+  const fav={}; ok.forEach(x=>(x.items||[]).forEach(i=>{fav[i.name]=(fav[i.name]||0)+Number(i.qty);}));
+  const top=Object.entries(fav).sort((a,b)=>b[1]-a[1]).slice(0,3).map(a=>a[0]+' ('+fmtn(a[1])+')').join(', ');
+  openModal(`<h2 style="margin-bottom:2px">Riwayat pelanggan</h2>
+   <div style="font-size:13px;margin-bottom:8px"><b>${esc(c.data.name)}</b>${c.data.phone?' · '+esc(c.data.phone):''}${c.data.address?`<div style="font-size:12px;color:var(--muted)">${esc(c.data.address)}</div>`:''}</div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:8px">
+    <div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">Transaksi</div><b style="font-size:16px">${ok.length}</b></div>
+    <div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">Total belanja</div><b style="font-size:16px">${rp(ok.reduce((s,x)=>s+Number(x.total),0))}</b></div>
+    <div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">Terakhir</div><b style="font-size:14px">${ok.length?fmtDT(ok[0].created_at):'-'}</b></div></div>
+   ${top?`<div style="font-size:12.5px;margin-bottom:8px">Sering dipesan: ${esc(top)}</div>`:''}
+   ${open.length?`<div style="font-size:12.5px;color:#9a5b1e;margin-bottom:6px">${open.length} pesanan masih terbuka.</div>`:''}
+   <div style="max-height:52vh;overflow:auto">${invs.length?invs.map(x=>`<div style="padding:8px 0;border-bottom:1px solid var(--line);${x.status==='void'?'opacity:.55':''}"><div style="display:flex;justify-content:space-between;font-size:13px"><b>${esc(x.invoice_no)}${x.status==='void'?' <span class="pill bad" style="font-size:10px">VOID</span>':''}</b><span>${rp(x.total)}</span></div><div style="font-size:11.5px;color:var(--muted)">${fmtDT(x.created_at)} · ${esc(STLBL[x.sales_type]||x.sales_type)}</div><div style="font-size:12px;margin-top:2px">${esc(itemsTxt(x.items))}</div></div>`).join(''):'<div class="empty">Belum ada transaksi tercatat untuk pelanggan ini. Transaksi baru tercatat jika pelanggan dipilih dari daftar saat membuat pesanan.</div>'}</div>
+   <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button></div>`);
+}
+
 /* ==================== PEMBUAT PAKET BUNDLING ==================== */
 let BLD=null;
 async function bldOpen(id){
@@ -3494,6 +3604,10 @@ async function bldOpen(id){
    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px">
     ${chs.map(c=>`<div><label style="font-size:12px;color:var(--muted)">Harga jual paket${c.base?' (Dine In)':' '+esc(c.label)}${c.base?'':' <span style="opacity:.7">· kosong = tidak dijual di sini</span>'}</label><input id="bld_p_${c.id}" inputmode="numeric" value="${cur&&Number(cur[c.field])>0?Number(cur[c.field]):''}" oninput="bldCalc()"></div>`).join('')}
    </div>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+    <div><label style="font-size:12px;color:var(--muted)">Program mulai <span style="opacity:.7">· kosong = langsung</span></label><input type="date" id="bld_start" value="${cur&&cur.bundle_start?cur.bundle_start:''}"></div>
+    <div><label style="font-size:12px;color:var(--muted)">Program selesai <span style="opacity:.7">· kosong = tanpa batas</span></label><input type="date" id="bld_end" value="${cur&&cur.bundle_end?cur.bundle_end:''}"></div></div>
+   <div style="font-size:11.5px;color:var(--muted);margin-top:4px">Di luar periode, paket otomatis tidak tampil di kasir dan HP tamu. Untuk memakainya lagi, ubah tanggal selesai.</div>
    <div id="bld-sum"></div><div id="bld-ch" style="overflow-x:auto"></div>
    <div id="bld-msg" class="msg"></div>
    <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn" onclick="bldSave()">Simpan paket</button></div>`);
@@ -3547,7 +3661,9 @@ async function bldSave(){
   if(!BLD.items.length){ msg('bld-msg','Isi paket masih kosong.','err'); return; }
   if(!(pr.price_dinein>0)){ msg('bld-msg','Harga jual paket (Dine In) wajib diisi.','err'); return; }
   msg('bld-msg','Menyimpan...','');
-  const fields=Object.assign({name,type:'Bundling',kitchen:null},pr);
+  const bs=document.getElementById('bld_start').value||null, be=document.getElementById('bld_end').value||null;
+  if(bs&&be&&be<bs){ msg('bld-msg','Tanggal selesai tidak boleh sebelum tanggal mulai.','err'); return; }
+  const fields=Object.assign({name,type:'Bundling',kitchen:null,bundle_start:bs,bundle_end:be},pr);
   // kosongkan harga channel yang tidak diisi = ikut harga dasar
   Object.keys(fields).forEach(k=>{ if(k.startsWith('price_')&&k!=='price_dinein'&&!(fields[k]>0))fields[k]=null; });
   const autoDesc='Isi paket: '+BLD.items.map(it=>{const p=BLD.prod.find(x=>x.id===it.pid); return it.qty+' '+(p?p.name:'?');}).join(', ');
@@ -3559,7 +3675,9 @@ async function bldSave(){
   if(d.error){ msg('bld-msg','Gagal menyimpan isi paket: '+d.error.message,'err'); return; }
   const ins=await sb.from('bundle_items').insert(BLD.items.map(it=>({bundle_id:id,component_id:it.pid,qty:it.qty})));
   if(ins.error){ msg('bld-msg','Isi paket gagal disimpan: '+ins.error.message+'. Buka paket ini lagi dan simpan ulang.','err'); return; }
-  closeModal(); crud(CFG.product);
+  closeModal();
+  if(!BLD.id&&ME.role!=='owner'){ window.NEXT_ST='all'; alert('Paket tersimpan, tetapi masih NONAKTIF. Klik "Ajukan aktif" pada baris paket ini agar owner menyetujui.'); }
+  crud(CFG.product);
 }
 async function compoAddBundle(){
   const comp=document.getElementById('cb_prod').value, qty=qnum(document.getElementById('cb_qty').value);
