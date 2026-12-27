@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.42';
+const APP_VER='2026-07-06.44';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -443,15 +443,16 @@ const CFG={
     fields:[{k:'name',l:'Nama',req:true},{k:'phone',l:'Telepon'},{k:'note',l:'Catatan'}],
     cols:[{k:'name',l:'Nama'},{k:'phone',l:'Telepon'},{k:'note',l:'Catatan'}]},
   tier:{table:'membership_tiers',title:'Tier Membership',
-    fields:[{k:'name',l:'Nama',req:true},{k:'discount_pct',l:'Diskon (%)',type:'num'},{k:'note',l:'Catatan'}],
-    cols:[{k:'name',l:'Nama'},{k:'discount_pct',l:'Diskon %',num:true},{k:'note',l:'Catatan'}]},
+    fields:[{k:'name',l:'Nama',req:true},{k:'discount_pct',l:'Diskon (%)',type:'num'},{k:'delivery_pct',l:'Diskon Delivery maks. (%)',type:'num'},{k:'req_profile',l:'Wajib tgl lahir & alamat',type:'bool',def:false},{k:'earn_points',l:'Dapat poin dari transaksi',type:'bool'},{k:'note',l:'Catatan'}],
+    cols:[{k:'name',l:'Nama'},{k:'discount_pct',l:'Diskon %',num:true},{k:'delivery_pct',l:'Delivery %',num:true},{k:'req_profile',l:'Data lengkap',lbl:{true:'Wajib',false:'Nama+HP'}},{k:'earn_points',l:'Poin',lbl:{true:'Dapat',false:'Tidak'}},{k:'note',l:'Catatan'}]},
   customer:{table:'customers',title:'Pelanggan',archive:true,
     fields:[{k:'name',l:'Nama',req:true},{k:'phone',l:'No HP / WhatsApp'},{k:'address',l:'Alamat'},{k:'note',l:'Catatan (mis. langganan DO, patokan alamat)'}],
     cols:[{k:'name',l:'Nama'},{k:'phone',l:'No HP'},{k:'address',l:'Alamat'},{k:'note',l:'Catatan'}],
     rowAction:{label:'Riwayat',fn:'custHist'}},
   member:{table:'members',title:'Member',select:'*, tier:membership_tiers(name)',
-    fields:[{k:'phone',l:'No HP',req:true},{k:'name',l:'Nama'},
+    fields:[{k:'phone',l:'No HP / WhatsApp',req:true},{k:'name',l:'Nama',req:true},
       {k:'tier_id',l:'Tier',type:'fk',fkTable:'membership_tiers',fkLabel:'name'},
+      {k:'birth_date',l:'Tanggal lahir',type:'date'},{k:'address',l:'Alamat'},
       {k:'points',l:'Poin',type:'num'}],
     cols:[{k:'name',l:'Nama'},{k:'phone',l:'No HP'},{k:'tier',l:'Tier',fk:true},{k:'points',l:'Poin',num:true}],
     rowAction:{label:'Riwayat',fn:'memberHist'}},
@@ -470,7 +471,9 @@ const CFG={
 let CRUD={q:'',cat:'all',kel:'all',st:'active',data:[],cfg:null};
 async function crud(cfg){
   const c=document.getElementById('content');
-  CRUD={q:'',cat:'all',kel:'all',st:window.NEXT_ST||(cfg.archive?'active':'all'),data:[],cfg}; window.NEXT_ST=null;
+  const NS=window.NEXT_ST; CRUD={q:'',cat:'all',kel:'all',st:NS||(cfg.archive?'active':'all'),data:[],cfg}; window.NEXT_ST=null;
+  const KP=window.KEEP_CRUD; window.KEEP_CRUD=null;
+  if(KP&&KP.table===cfg.table){ CRUD.q=KP.q; CRUD.cat=KP.cat; CRUD.kel=KP.kel; if(!NS)CRUD.st=KP.st; }
   const hasCat=cfg.fields.some(f=>f.k==='category');
   const hasKel=cfg.fields.some(f=>f.k==='kelompok');
   const legend=[]; (cfg.cols||[]).forEach(co=>{ if(co.dot){ legend.push('\u25cf hijau = tersedia'); } });
@@ -478,13 +481,14 @@ async function crud(cfg){
     <div style="display:flex;gap:8px;flex-wrap:wrap">${cfg.table==='products'?'<button class="btn sec" onclick="bldOpen(null)">+ Paket bundling</button>':''}<button class="btn" onclick="editRow(CFG.${keyOf(cfg)},null)">+ Tambah</button></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:${legend.length?'6px':'12px'}">
       <input id="cr_q" placeholder="${['nama',cfg.fields.some(f=>f.k==='code')?'kode':'',cfg.fields.some(f=>f.k==='phone')?'no HP':'',cfg.fields.some(f=>f.k==='address')?'alamat':''].filter(Boolean).join(' / ').replace(/^./,x=>x.toUpperCase()).replace(/^/,'Cari ').replace('Cari N','Cari n')}..." style="flex:1;min-width:140px" oninput="CRUD.q=this.value;renderCrud()">
-      ${hasKel?`<select style="width:auto" onchange="CRUD.kel=this.value;renderCrud()"><option value="all">Semua kelompok</option><option>Makanan</option><option>Minuman</option><option>Umum</option></select>`:''}
+      ${hasKel?`<select id="cr_kel" style="width:auto" onchange="CRUD.kel=this.value;renderCrud()"><option value="all">Semua kelompok</option><option>Makanan</option><option>Minuman</option><option>Umum</option></select>`:''}
       ${hasCat?`<select id="cr_cat" style="width:auto" onchange="CRUD.cat=this.value;renderCrud()"><option value="all">Semua kategori</option></select>`:''}
       ${cfg.archive?`<select id="cr_st" style="width:auto" onchange="CRUD.st=this.value;renderCrud()"><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="all">Semua</option></select>`:''}
     </div>
     ${legend.length?`<div style="font-size:11px;color:var(--muted);margin-bottom:10px">${legend.join(' \u00b7 ')}</div>`:''}
     <div id="act-box"></div><div class="panel" id="tbl"><div class="empty">Memuat...</div></div>`;
   const ss0=document.getElementById('cr_st'); if(ss0)ss0.value=CRUD.st;
+  const sq0=document.getElementById('cr_q'); if(sq0)sq0.value=CRUD.q; const sk0=document.getElementById('cr_kel'); if(sk0)sk0.value=CRUD.kel;
   await loadActReq(cfg.table);
   if(ME.role==='owner') loadActBox();
   const {data,error}=await sb.from(cfg.table).select(cfg.select||'*').order('name');
@@ -492,8 +496,11 @@ async function crud(cfg){
   if(error){ tbl.innerHTML=`<div class="empty">Gagal memuat: ${esc(error.message)}</div>`; return; }
   CRUD.data=data||[];
   if(hasCat){ const sel=document.getElementById('cr_cat'); if(sel){ const cats=[...new Set(CRUD.data.map(r=>r.category).filter(Boolean))].sort(); sel.innerHTML='<option value="all">Semua kategori</option>'+(cfg.table==='products'?'<option value="__paket">Paket bundling</option>':'')+cats.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join(''); } }
+  const sc0=document.getElementById('cr_cat'); if(sc0)sc0.value=CRUD.cat;
   renderCrud();
+  if(KP&&KP.table===cfg.table&&KP.y)window.scrollTo(0,KP.y);
 }
+function crudKeep(cfg,forceSt){ cfg=cfg||(CRUD&&CRUD.cfg); if(!cfg)return; const same=CRUD.cfg&&CRUD.cfg.table===cfg.table; window.KEEP_CRUD=same?{table:cfg.table,q:CRUD.q,cat:CRUD.cat,kel:CRUD.kel,st:CRUD.st,forceSt:!!forceSt,y:window.scrollY}:null; return crud(cfg); }
 const fmtn=v=>{const n=Number(v);return isNaN(n)?esc(v):n.toLocaleString('id-ID');};
 function renderCrud(){
   const cfg=CRUD.cfg, tbl=document.getElementById('tbl'); if(!cfg||!tbl)return;
@@ -585,12 +592,12 @@ const SECMAP={
  products:{code:'Identitas',name:'Identitas',category:'Identitas',type:'Identitas',kitchen:'Identitas',price_dinein:'Harga jual per channel',price_gofood:'Harga jual per channel',price_grabfood:'Harga jual per channel',price_shopeefood:'Harga jual per channel',description:'Tampilan menu pelanggan',image_url:'Tampilan menu pelanggan',self_show:'Tampilan menu pelanggan',tag_kids:'Tampilan menu pelanggan',tag_popular:'Tampilan menu pelanggan',tag_chef:'Tampilan menu pelanggan',avg_cost:'Biaya & stok',stock:'Biaya & stok',min_stock:'Biaya & stok',available:'Status'},
  raw_materials:{code:'Identitas',name:'Identitas',category:'Identitas',kelompok:'Identitas',unit_buy:'Satuan & konversi',unit_use:'Satuan & konversi',conversion:'Satuan & konversi',avg_cost:'Harga',stock:'Stok',min_stock:'Stok'},
  seasonings:{code:'Identitas',name:'Identitas',kelompok:'Identitas',note:'Identitas',unit:'Satuan',avg_cost:'Harga',stock:'Stok',min_stock:'Stok'},
- members:{phone:'Identitas',name:'Identitas',tier_id:'Identitas',points:'Poin'}};
+ members:{phone:'Identitas',name:'Identitas',tier_id:'Identitas',birth_date:'Identitas',address:'Identitas',points:'Poin'}};
 const HELPMAP={
  products:{self_show:'Pilih Tidak untuk menyembunyikan menu ini dari tamu walau kategorinya dicentang.',price_dinein:'Harga Dine In, Take Away, dan Delivery.',price_gofood:'Kosong = memakai harga Dine In (di POS ditandai *).',price_grabfood:'Kosong = memakai harga Dine In (di POS ditandai *).',price_shopeefood:'Kosong = memakai harga Dine In (di POS ditandai *).'},
  raw_materials:{conversion:'Contoh: dibeli per kg, dipakai per gr → isi 1000 (1 kg = 1000 gr).',avg_cost:'Diperbarui otomatis saat pembelian disetujui. Ubah manual hanya untuk koreksi.',stock:'Koreksi stok sebaiknya lewat Stok Opname agar tercatat.'},
  seasonings:{avg_cost:'Bumbu buatan sendiri: terisi otomatis dari produksi.',stock:'Koreksi stok sebaiknya lewat Stok Opname agar tercatat.'},
- members:{points:'Perubahan manual otomatis tercatat di buku poin dan Log Aktivitas.'}};
+ members:{birth_date:'Wajib untuk tier yang memakai aturan data lengkap (mis. Silver, Gold). Bronze cukup nama dan No HP.',address:'Wajib untuk tier yang memakai aturan data lengkap. Dipakai juga untuk pesan antar.',points:'Perubahan manual otomatis tercatat di buku poin dan Log Aktivitas.'}};
 /* ---- Gambar menu: perkecil di HP lalu unggah ke Storage 'menu' ---- */
 function imgBoxHTML(url){
   return (url?`<img src="${esc(url)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px;display:block;margin-bottom:6px">`:'<div class="fhelp" style="margin-bottom:6px">Belum ada gambar.</div>')+
@@ -654,6 +661,12 @@ async function saveRow(cfg,id){
     if(fl.req && (v==null||v==='')){ msg('m-msg','"'+fl.l+'" wajib diisi.','err'); return; }
     rec[fl.k]=v;
   }
+  if(cfg.table==='members'){
+    rec.phone=String(rec.phone||'').replace(/[^0-9+]/g,'')||null;
+    if(!rec.phone){ msg('m-msg','No HP / WhatsApp wajib diisi.','err'); return; }
+    if(rec.tier_id){ const {data:tr}=await sb.from('membership_tiers').select('name,req_profile').eq('id',rec.tier_id).maybeSingle();
+      if(tr&&tr.req_profile){ if(!rec.birth_date){ msg('m-msg','Tier '+tr.name+' wajib mengisi Tanggal lahir.','err'); return; } if(!(rec.address||'').trim()){ msg('m-msg','Tier '+tr.name+' wajib mengisi Alamat.','err'); return; } } }
+  }
   if(cfg.table==='customers'&&rec.phone){ rec.phone=String(rec.phone).replace(/[^0-9+]/g,'')||null; }
   if(cfg.table==='promos'){ if(rec.scope==='product'&&!(rec.product_ids||[]).length){ msg('m-msg','Pilih minimal 1 menu, atau ubah "Berlaku untuk" menjadi Semua menu.','err'); return; } if(!(Number(rec.value)>0)){ msg('m-msg','Isi nilai potongan.','err'); return; } if(rec.calc==='percent'&&Number(rec.value)>100){ msg('m-msg','Persen tidak boleh lebih dari 100.','err'); return; } }
   msg('m-msg','Menyimpan...','');
@@ -662,7 +675,7 @@ async function saveRow(cfg,id){
   if(error){ msg('m-msg',error.code==='23505'?'Nomor HP ini sudah terdaftar atas pelanggan lain.':'Gagal: '+error.message,'err'); return; }
   closeModal();
   if(!id&&ACT_TBLS.includes(cfg.table)&&ME.role!=='owner'){ window.NEXT_ST='all'; alert('Tersimpan, tetapi masih NONAKTIF. Untuk mengaktifkan, klik "Ajukan aktif" pada baris item ini. Owner akan menyetujui.'); }
-  crud(cfg);
+  crudKeep(cfg);
 }
 async function delRow(table,id,name){
   if(ME.role!=='owner'){ alert('Hapus hanya oleh owner. Gunakan Nonaktifkan atau Ajukan hapus.'); return; }
@@ -675,13 +688,13 @@ async function delRow(table,id,name){
       if(confirm('"'+name+'" tidak bisa dihapus permanen karena sudah punya riwayat (penjualan/resep/paket). Arsipkan saja? Produk akan disembunyikan dari kasir, tapi semua riwayat & laporan tetap aman.')){
         const {error:e2}=await sb.from(table).update({active:false}).eq('id',id);
         if(e2){ alert('Gagal mengarsipkan: '+e2.message); return; }
-        if(cfg) crud(cfg);
+        if(cfg) crudKeep(cfg);
       }
       return;
     }
     alert('Gagal menghapus: '+error.message); return;
   }
-  if(cfg) crud(cfg);
+  if(cfg) crudKeep(cfg);
 }
 
 /* ---------- Dashboard ---------- */
@@ -951,7 +964,7 @@ function renderSeaRecipe(m){
    <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><select id="sr_raw" style="flex:1;min-width:150px">${SEAR.raw.filter(x=>x.active!==false).map(x=>`<option value="${x.id}">${esc(x.name)} (${esc(x.unit_use)})</option>`).join('')}</select><input id="sr_qty" type="text" inputmode="decimal" placeholder="Qty / batch" style="width:100px"><button class="btn" onclick="seaAddItem()">Tambah</button></div>
    <div style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px"><b>Biaya per ${esc(S.unit||'satuan')}</b>: ${rp(cl/Y)} (harga terakhir) · ${rp(ca/Y)} (rata-rata)<br><small style="color:var(--muted)">Tersimpan di bumbu: rata-rata ${rp(S.avg_cost||0)} · terakhir ${rp(S.last_cost||0)} · stok ${fmtn(S.stock)} ${esc(S.unit||'')}</small></div>
    <h3 style="margin:14px 0 6px">Produksi</h3><div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><div><div style="font-size:11px;color:var(--muted)">Jumlah hasil (${esc(S.unit||'satuan')})</div><input id="sr_prod" type="text" inputmode="decimal" placeholder="mis. ${Y}" style="width:120px"></div><button class="btn" onclick="busyRun(seaProduce)">Produksi sekarang</button></div>
-   <div id="sr-msg" class="msg ${m&&m.c||''}">${m?m.t:''}</div><div class="modal-foot"><button class="btn" onclick="closeModal();crud(CFG.seasoning)">Selesai</button></div>`;
+   <div id="sr-msg" class="msg ${m&&m.c||''}">${m?m.t:''}</div><div class="modal-foot"><button class="btn" onclick="closeModal();crudKeep(CFG.seasoning)">Selesai</button></div>`;
 }
 async function seaSaveYield(){ const y=qnum(document.getElementById('sr_yield').value); if(!(y>0)){ msg('sr-msg','Hasil harus lebih dari 0.','err'); return; }
   const {error}=await sb.from('seasonings').update({yield_qty:y}).eq('id',SEAR.s.id); if(error){ msg('sr-msg','Gagal: '+error.message,'err'); return; } SEAR.s.yield_qty=y; renderSeaRecipe({t:'Tersimpan.',c:'ok'}); }
@@ -1175,6 +1188,7 @@ function viewSettings(){
       <div class="grid2">
         ${field('Ongkos kirim (Rp)',`<input id="s_dfee" type="text" inputmode="numeric" value="${dv.fee||0}">`)}
         ${field('Gratis ongkir mulai (Rp, mis. 50000; 0 = ongkir selalu kena)',`<input id="s_dfree" type="text" inputmode="numeric" value="${dv.free_above||0}">`)}
+        ${field('Minimum pesanan Delivery (Rp; 0 = tanpa minimum)',`<input id="s_dmin" type="text" inputmode="numeric" value="${dv.min_order||0}">`)}
       </div>
       ${ME.role==='owner'?`<h3 style="margin:18px 0 12px">Otorisasi void & hapus</h3>
       <p style="font-size:12px;color:var(--muted);margin:0 0 10px">Void item oleh kasir dapat disetujui manager (default). Jika diaktifkan "owner saja", semua void yang sudah masuk dapur hanya bisa disetujui owner. Void/hapus oleh manager & admin selalu butuh persetujuan owner.</p>
@@ -1204,7 +1218,7 @@ async function saveSettings(){
     {key:'channels',value:{takeaway:g('s_ch_takeaway')==='true',delivery:g('s_ch_delivery')==='true',gofood:true,grabfood:true,shopeefood:true}},
     ...(ME.role==='owner'&&document.getElementById('s_voidown')?[{key:'approvals',value:{void_owner_only:g('s_voidown')==='true'}}]:[]),
     {key:'tables',value:{list:[...new Set(g('s_tables').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean))].slice(0,80)}},
-    {key:'delivery',value:{min_order:0,fee:Number(g('s_dfee'))||0,free_above:Number(g('s_dfree'))||0}},
+    {key:'delivery',value:{min_order:Number(g('s_dmin'))||0,fee:Number(g('s_dfee'))||0,free_above:Number(g('s_dfree'))||0}},
   ];
   msg('s-msg','Menyimpan...','');
   const {error}=await sb.from('settings').upsert(rows,{onConflict:'key'});
@@ -1448,7 +1462,7 @@ async function posMemberLookup(){
   const phone=document.getElementById('po_member').value.trim();
   const m=document.getElementById('po-msg');
   if(!phone){ if(m){m.textContent='';m.className='msg';} return; }
-  const {data}=await sb.from('members').select('name,tier:membership_tiers(name,discount_pct)').eq('phone',phone).maybeSingle();
+  const {data}=await sb.from('members').select('name,tier:membership_tiers(name,discount_pct,delivery_pct)').eq('phone',phone).maybeSingle();
   if(data){
     const cust=document.getElementById('po_cust'); if(cust) cust.value=data.name||cust.value||'';
     if(m){ m.className='msg ok'; m.textContent='Member: '+(data.name||'-')+(data.tier?(' · '+data.tier.name+(data.tier.discount_pct?(' — diskon '+data.tier.discount_pct+'%'):'')):''); }
@@ -1460,7 +1474,7 @@ async function posCreateOrder(){
   const cust=document.getElementById('po_cust').value.trim()||null;
   const phone=document.getElementById('po_member').value.trim();
   let member=null;
-  if(phone){ const {data}=await sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,name)').eq('phone',phone).maybeSingle(); if(data)member=data; }
+  if(phone){ const {data}=await sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,delivery_pct,earn_points,name)').eq('phone',phone).maybeSingle(); if(data)member=data; }
   const ga=type==='dinein'?(inum(document.getElementById('po_ga').value)||0):0, gc=type==='dinein'?(inum(document.getElementById('po_gc').value)||0):0;
   const {data,error}=await sb.from('orders').insert({sales_type:type,table_no:table,customer_name:cust,member_id:member?member.id:null,shift_id:SHIFT?SHIFT.id:null,guests_adult:ga,guests_child:gc}).select().single();
   if(error){ msg('po-msg','Gagal: '+error.message,'err'); return; }
@@ -1470,7 +1484,7 @@ async function posCreateOrder(){
 }
 async function posSelectOrder(id){
   await posFlush();
-  const {data:o}=await sb.from('orders').select('*, member:members(id,name,phone,points,tier:membership_tiers(discount_pct,name))').eq('id',id).single();
+  const {data:o}=await sb.from('orders').select('*, member:members(id,name,phone,points,tier:membership_tiers(discount_pct,delivery_pct,earn_points,name))').eq('id',id).single();
   POS.orderId=id; POS.order=o; POS.member=o.member||null;
   const {data:items}=await sb.from('order_items').select('*').eq('order_id',id).order('id');
   POS.items=items||[];
@@ -1526,13 +1540,15 @@ function posQty(id,d){
   else{ i.qty=q; posSync(async()=>{ const {error}=await sb.from('order_items').update({qty:q}).eq('id',id); if(error)throw error; }); }
   renderPosOrder();
 }
+function memberPct(tr,st){ const d=Number(tr.discount_pct||0); if(st==='delivery'&&tr.delivery_pct!=null&&tr.delivery_pct!=='') return Math.min(d,Number(tr.delivery_pct)); return d; }
+function delivMin(){ return Number(((SETTINGS.delivery||{}).min_order)||0); }
 function computeTotals(opts){
   opts=opts||{voucher:0,pointsRedeem:0};
   const o=POS.order, st=o.sales_type, pf=posPriceField(st);
   const online=isOnlineType(st);
   const ds=new Date().toISOString().slice(0,10), weekend=[0,6].includes(new Date().getDay());
   let subtotal=0,dPromo=0,dMember=0;
-  const tierPct=(!online&&POS.member&&POS.member.tier)?Number(POS.member.tier.discount_pct||0):0;
+  const tierPct=(!online&&POS.member&&POS.member.tier)?memberPct(POS.member.tier,st):0;
   POS.items.forEach(i=>{
     if(posUnp(i))return;
     const p=POS.products.find(x=>x.id===i.product_id)||{}; const line=prodPrice(p,st)*Number(i.qty); subtotal+=line;
@@ -1566,7 +1582,8 @@ function computeTotals(opts){
   }
   let pre=base+service+pb1+delivery_fee, rounding=0, total=pre;
   if(!online&&cr.enabled){ const inc=Number(cr.increment||100); total=Math.round(pre/inc)*inc; rounding=total-pre; }
-  const points_earned=(!online&&POS.member&&pts.enabled)?Math.floor(total/(pts.earn_per_rp||1000))*(pts.earn_points||1):0;
+  const noPts=!!(POS.member&&POS.member.tier&&POS.member.tier.earn_points===false);
+  const points_earned=(!online&&POS.member&&pts.enabled&&!noPts)?Math.floor(total/(pts.earn_per_rp||1000))*(pts.earn_points||1):0;
   return {maxPts,redeemVal,subtotal:Math.round(subtotal),discount_promo:Math.round(dPromo),discount_member:Math.round(dMember),
     voucher:Math.round(voucher),points_value:Math.round(points_value),pointsRedeem,points_earned,
     service,pb1,delivery_fee:Math.round(delivery_fee),rounding,total:Math.round(total),sales_type:st};
@@ -1581,7 +1598,7 @@ async function posCustSearch(raw){
   if(!q){ dd.style.display='none'; return; }
   const [rc,rm]=await Promise.all([
     sb.from('customers').select('id,name,phone,address').eq('active',true).or(`name.ilike.${q}*,name.ilike.* ${q}*,phone.ilike.*${q}*`).order('name').limit(8),
-    sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,name)').or(`name.ilike.${q}*,name.ilike.* ${q}*,phone.ilike.*${q}*`).order('name').limit(5)]);
+    sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,delivery_pct,earn_points,name)').or(`name.ilike.${q}*,name.ilike.* ${q}*,phone.ilike.*${q}*`).order('name').limit(5)]);
   if((document.getElementById('pc_name')||{}).value!==raw) return; // ketikan sudah berubah
   const mem=rm.data||[], byPhone={}; mem.forEach(m=>{ if(m.phone)byPhone[m.phone]=m; });
   const hits=(rc.data||[]).map(c=>({kind:'c',id:c.id,name:c.name,phone:c.phone,address:c.address,member:c.phone?byPhone[c.phone]||null:null}));
@@ -1623,7 +1640,7 @@ async function posCustNewSave(){
   const {data,error}=await sb.from('customers').insert(rec).select().single();
   if(error){ msg('cn-msg',error.code==='23505'?'Nomor HP ini sudah terdaftar atas pelanggan lain — cari lewat nomornya.':'Gagal: '+error.message,'err'); return; }
   const c=data||rec; closeModal();
-  let member=null; if(phone){ const r=await sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,name)').eq('phone',phone).maybeSingle(); member=r.data||null; }
+  let member=null; if(phone){ const r=await sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,delivery_pct,earn_points,name)').eq('phone',phone).maybeSingle(); member=r.data||null; }
   POS.custHits=[{kind:'c',id:c.id,name,phone,address:rec.address,member}]; posCustPick(0);
 }
 function posNoteHTML(i){
@@ -1701,7 +1718,7 @@ async function posSendKitchen(){
 async function posPayAttachMember(){
   const el=document.getElementById('pp_phone'); const phone=el?el.value.trim():'';
   if(!phone){ msg('pay-msg','Isi nomor HP member dulu.','err'); return; }
-  const {data}=await sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,name)').eq('phone',phone).maybeSingle();
+  const {data}=await sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,delivery_pct,earn_points,name)').eq('phone',phone).maybeSingle();
   if(!data){ msg('pay-msg','Nomor member tidak ditemukan.','err'); return; }
   POS.member=data;
   try{ await sb.from('orders').update({member_id:data.id}).eq('id',POS.orderId); }catch(e){}
@@ -1789,6 +1806,7 @@ async function invReprint(id){
 function posPay(){
   if(!POS.items.length){ alert('Belum ada item.'); return; }
   if(!POS.items.some(i=>!posUnp(i))){ alert('Semua item belum punya harga '+chanById(POS.order.sales_type).label+'. Ganti jenis transaksi atau isi harga di Master Produk.'); return; }
+  { const dm=delivMin(); if(POS.order.sales_type==='delivery'&&dm>0){ const ts=computeTotals(); if(ts.subtotal<dm){ alert('Minimum pesanan Delivery '+rp(dm)+'. Pesanan ini baru '+rp(ts.subtotal)+', kurang '+rp(dm-ts.subtotal)+'.'); return; } } }
   POS.pay={voucher:0,pointsRedeem:0,delivFee:null,lines:[{method:'tunai',amount:0}]};
   openModal('<div id="pay-body"></div>'); renderPay();
 }
@@ -1798,7 +1816,7 @@ function renderPay(){
   const paid=POS.pay.lines.reduce((s,l)=>s+Number(l.amount||0),0), change=paid-t.total;
   const memberBox=online?'':(POS.member?
     `<div style="display:flex;justify-content:space-between;align-items:center;background:#eef4f2;border-radius:8px;padding:7px 10px;font-size:12.5px;margin-bottom:8px">
-       <span>Member: <b>${esc(POS.member.name||POS.member.phone)}</b>${POS.member.tier?(' · '+esc(POS.member.tier.name)+(POS.member.tier.discount_pct?(' ('+POS.member.tier.discount_pct+'% off)'):'')):' · belum ada diskon tier'}</span>
+       <span>Member: <b>${esc(POS.member.name||POS.member.phone)}</b>${POS.member.tier?(' · '+esc(POS.member.tier.name)+(memberPct(POS.member.tier,POS.order.sales_type)?(' ('+memberPct(POS.member.tier,POS.order.sales_type)+'% off'+(POS.order.sales_type==='delivery'&&Number(POS.member.tier.discount_pct)>memberPct(POS.member.tier,'delivery')?', maks. untuk Delivery':'')+')'):'')):' · belum ada diskon tier'}</span>
        <a href="#" onclick="posPayClearMember();return false" style="color:var(--danger)">hapus</a></div>`
     :`<div style="display:flex;gap:6px;margin-bottom:8px"><input id="pp_phone" placeholder="No HP member (opsional, untuk diskon)" style="flex:1"><button class="btn sec sm" onclick="posPayAttachMember()">Terapkan</button></div>`);
   const L=(l,v,b)=>`<div style="display:flex;justify-content:space-between;${b?'font-weight:600;font-size:16px;':'font-size:13px;color:var(--muted);'}margin:3px 0"><span>${l}</span><span>${v}</span></div>`;
@@ -1855,6 +1873,7 @@ async function posConfirmPay(){
   if(!(await ensureShiftOpen())){ msg('pay-msg','Shift sudah ditutup (mungkin oleh manager). Buka shift baru sebelum melanjutkan transaksi.','err'); return; }
   const o=POS.order, online=isOnlineType(o.sales_type);
   const t=computeTotals({voucher:POS.pay.voucher,pointsRedeem:POS.pay.pointsRedeem,delivFee:POS.pay.delivFee});
+  { const dm=delivMin(); if(o.sales_type==='delivery'&&dm>0&&t.subtotal<dm){ msg('pay-msg','Minimum pesanan Delivery '+rp(dm)+' belum tercapai.','err'); return; } }
   const pf=posPriceField(o.sales_type);
   const items=POS.items.filter(i=>!posUnp(i)).map(i=>{const p=POS.products.find(x=>x.id===i.product_id)||{}; const up=prodPrice(p,POS.order.sales_type);
     return {product_id:i.product_id,name:(p.name||i.name)+(i.takeaway?' (bungkus)':''),qty:Number(i.qty),unit_price:up,discount:0,subtotal:up*Number(i.qty)};});
@@ -3148,7 +3167,7 @@ async function posMoveSave(){
   const t=document.getElementById('mv_table').value.trim()||null, c=document.getElementById('mv_cust').value.trim()||null;
   const ga=inum(document.getElementById('mv_ga').value)||0, gc=inum(document.getElementById('mv_gc').value)||0, phone=document.getElementById('mv_member').value.trim();
   let member=POS.member;
-  if(phone&&(!member||member.phone!==phone)){ const {data}=await sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,name)').eq('phone',phone).maybeSingle(); if(!data){ msg('mv-msg','Nomor member tidak ditemukan.','err'); return; } member=data; }
+  if(phone&&(!member||member.phone!==phone)){ const {data}=await sb.from('members').select('id,name,phone,points,tier:membership_tiers(discount_pct,delivery_pct,earn_points,name)').eq('phone',phone).maybeSingle(); if(!data){ msg('mv-msg','Nomor member tidak ditemukan.','err'); return; } member=data; }
   if(!phone) member=null;
   const cp=document.getElementById('mv_cphone').value.trim()||null, ad=document.getElementById('mv_addr').value.trim()||null;
   const sameCust=(c||null)===(POS.order.customer_name||null);
@@ -3225,7 +3244,7 @@ async function loadActReq(table){
   const {data}=await sb.from('activation_requests').select('id,item_id,want_active,reason,requested_by_name').eq('tbl',table).eq('status','requested');
   (data||[]).forEach(x=>{ACTREQ[x.item_id]=x;});
 }
-function actReload(table){ const key=Object.keys(CFG).find(k=>CFG[k].table===table); if(key)crud(CFG[key]); }
+function actReload(table){ const key=Object.keys(CFG).find(k=>CFG[k].table===table); if(key)crudKeep(CFG[key]); }
 async function restoreRow(table,id,name){ await actToggle(table,id,name||'',true); }
 async function nonaktifRow(table,id,name){ await actToggle(table,id,name,false); }
 async function actToggle(table,id,name,want){
@@ -3264,7 +3283,7 @@ async function actDecide(id,ok){
   let note=null; if(!ok){ note=prompt('Catatan penolakan (boleh kosong):')||null; }
   const {error}=await sb.rpc('decide_activation',{p_id:id,p_approve:ok,p_note:note});
   if(error){ alert('Gagal: '+error.message); return; }
-  if(document.getElementById('tbl')&&CRUD.cfg) crud(CRUD.cfg); else { loadActBox(); }
+  if(document.getElementById('tbl')&&CRUD.cfg) crudKeep(CRUD.cfg); else { loadActBox(); }
 }
 function reqDelete(table,id,name){
   openModal(`<h2 style="margin-bottom:8px">Ajukan Hapus ke Owner</h2><p style="margin:0 0 10px;font-size:13px;color:var(--muted)">Hanya owner yang boleh menghapus permanen. Permintaan untuk "<b>${esc(name)}</b>" akan masuk ke halaman Persetujuan Owner. Jika hanya tidak dipakai lagi, lebih aman <b>Nonaktifkan</b>.</p>
@@ -3487,7 +3506,7 @@ async function renderCompo(){
         <select id="cb_prod" style="flex:1">${COMPO.prod.filter(x=>x.id!==p.id&&x.type!=='Bundling').map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
         <input id="cb_qty" type="text" inputmode="decimal" value="1" style="width:70px">
         <button class="btn" onclick="compoAddBundle()">Tambah</button></div>
-      <div id="cp-msg" class="msg"></div><div class="modal-foot"><button class="btn" onclick="closeModal();crud(CFG.product)">Selesai</button></div>`;
+      <div id="cp-msg" class="msg"></div><div class="modal-foot"><button class="btn" onclick="closeModal();crudKeep(CFG.product)">Selesai</button></div>`;
   } else {
     const {data:items}=await sb.from('recipe_items').select('*').eq('product_id',p.id);
     const HC={l:0,a:0,m:false};
@@ -3501,7 +3520,7 @@ async function renderCompo(){
         <select id="cr_item" style="flex:1">${COMPO.raw.filter(x=>x.active!==false).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
         <input id="cr_qty" type="text" inputmode="decimal" placeholder="Qty" style="width:70px">
         <button class="btn" onclick="compoAddRecipe()">Tambah</button></div>
-      <div id="cp-msg" class="msg"></div><div class="modal-foot"><button class="btn" onclick="closeModal();crud(CFG.product)">Selesai</button></div>`;
+      <div id="cp-msg" class="msg"></div><div class="modal-foot"><button class="btn" onclick="closeModal();crudKeep(CFG.product)">Selesai</button></div>`;
   }
 }
 function compoTypeChange(){
@@ -3525,7 +3544,7 @@ const itemsTxt=its=>(its||[]).map(i=>Number(i.qty)+' '+i.name).join(', ');
 async function memberHist(id){
   openModal('<div class="empty">Memuat riwayat...</div>');
   const [m,l,iv]=await Promise.all([
-    sb.from('members').select('id,name,phone,points,tier:membership_tiers(name)').eq('id',id).single(),
+    sb.from('members').select('id,name,phone,points,tier:membership_tiers(name,earn_points)').eq('id',id).single(),
     sb.from('point_ledger').select('id,change,reason,ref_table,ref_id,created_at').eq('member_id',id).order('created_at',{ascending:false}).range(0,999),
     sb.from('invoices').select('id,invoice_no,created_at,total,sales_type,status,discount_member,points_redeemed,items:invoice_items(name,qty)').eq('member_id',id).order('created_at',{ascending:false}).range(0,499)]);
   if(m.error){ openModal('<div class="empty">Gagal memuat: '+esc(m.error.message)+'</div><div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button></div>'); return; }
@@ -3551,6 +3570,7 @@ async function memberHist(id){
     <div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">Total didapat</div><b style="font-size:16px;color:#1d7a4a">${fmtn(earn)}</b></div>
     <div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">Total dipakai</div><b style="font-size:16px;color:#a12622">${fmtn(red)}</b></div>
     <div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">Transaksi</div><b style="font-size:16px">${paid.length}</b><div style="font-size:11px;color:var(--muted)">${rp(paid.reduce((s,x)=>s+Number(x.total),0))}</div></div></div>
+   ${mem.tier&&mem.tier.earn_points===false?`<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Tier ${esc(mem.tier.name)} tidak mendapat poin dari transaksi. Riwayat transaksi tetap tercatat.</div>`:''}
    ${adj?`<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Penyesuaian manual: ${adj>=0?'+':''}${fmtn(adj)} poin</div>`:''}
    ${Math.abs(diff)>0.5?`<div style="background:#fbe9e7;color:#8a1f1a;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:8px;line-height:1.5"><b>Saldo tidak cocok dengan riwayat.</b> Saldo ${fmtn(mem.points)}, hitungan riwayat ${fmtn(calc)} (selisih ${fmtn(diff)}). Ada perubahan poin yang tidak tercatat atau riwayat lama sebelum fitur ini.</div>`:''}
    <div style="max-height:52vh;overflow:auto">${rows.length?rows.map(row).join(''):'<div class="empty">Belum ada transaksi.</div>'}</div>
@@ -3677,7 +3697,7 @@ async function bldSave(){
   if(ins.error){ msg('bld-msg','Isi paket gagal disimpan: '+ins.error.message+'. Buka paket ini lagi dan simpan ulang.','err'); return; }
   closeModal();
   if(!BLD.id&&ME.role!=='owner'){ window.NEXT_ST='all'; alert('Paket tersimpan, tetapi masih NONAKTIF. Klik "Ajukan aktif" pada baris paket ini agar owner menyetujui.'); }
-  crud(CFG.product);
+  crudKeep(CFG.product);
 }
 async function compoAddBundle(){
   const comp=document.getElementById('cb_prod').value, qty=qnum(document.getElementById('cb_qty').value);
