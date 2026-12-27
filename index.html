@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.38';
+const APP_VER='2026-07-06.39';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -473,7 +473,7 @@ async function crud(cfg){
   const hasKel=cfg.fields.some(f=>f.k==='kelompok');
   const legend=[]; (cfg.cols||[]).forEach(co=>{ if(co.dot){ legend.push('\u25cf hijau = tersedia'); } });
   c.innerHTML=`<div class="pagehead"><h2>${cfg.title}</h2>
-    <button class="btn" onclick="editRow(CFG.${keyOf(cfg)},null)">+ Tambah</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${cfg.table==='products'?'<button class="btn sec" onclick="bldOpen(null)">+ Paket bundling</button>':''}<button class="btn" onclick="editRow(CFG.${keyOf(cfg)},null)">+ Tambah</button></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:${legend.length?'6px':'12px'}">
       <input id="cr_q" placeholder="Cari nama / kode / no HP..." style="flex:1;min-width:140px" oninput="CRUD.q=this.value;renderCrud()">
       ${hasKel?`<select style="width:auto" onchange="CRUD.kel=this.value;renderCrud()"><option value="all">Semua kelompok</option><option>Makanan</option><option>Minuman</option><option>Umum</option></select>`:''}
@@ -1255,11 +1255,13 @@ async function viewPOS(){
        <div class="pos-right"><div class="panel" id="pos-order" style="padding:14px"></div></div>
      </div>
    </div>`;
-  const [pr,pm]=await Promise.all([
+  const [pr,pm,bn]=await Promise.all([
     sb.from('products').select('*').eq('active',true).order('name'),
-    sb.from('promos').select('*').eq('active',true)]);
+    sb.from('promos').select('*').eq('active',true),
+    sb.from('bundle_items').select('bundle_id,component_id,qty').range(0,4999)]);
   POS.products=pr.data||[]; PROMOS=pm.data||[];
-  POS.cats=['all',...Array.from(new Set(POS.products.map(p=>p.category).filter(Boolean)))];
+  POS.bun={}; (bn.data||[]).forEach(x=>(POS.bun[x.bundle_id]=POS.bun[x.bundle_id]||[]).push(x));
+  POS.cats=['all',...(POS.products.some(p=>p.type==='Bundling')?['__paket']:[]),...Array.from(new Set(POS.products.filter(p=>p.type!=='Bundling').map(p=>p.category).filter(Boolean)))];
   renderPosTypes(); renderPosCats(); renderPosGrid(); renderPosOpen(); renderPosOrder();
 }
 const POSTYPE_LBL={dinein:'Dine In (Reguler)',takeaway:'Take Away',delivery:'Delivery / DO',gofood:'GoFood',grabfood:'GrabFood',shopeefood:'ShopeeFood'};
@@ -1471,17 +1473,27 @@ async function posSelectOrder(id){
   renderPosTypes(); renderPosOpen(); renderPosGrid(); renderPosOrder();
 }
 function renderPosCats(){ document.getElementById('pos-cats').innerHTML=POS.cats.map(ct=>
-  `<button class="pcat ${POS.cat===ct?'on':''}" onclick="POS.cat=this.dataset.c;renderPosCats();renderPosGrid()" data-c="${esc(ct)}">${ct==='all'?'Semua':esc(ct)}</button>`).join(''); }
+  `<button class="pcat ${POS.cat===ct?'on':''}" onclick="POS.cat=this.dataset.c;renderPosCats();renderPosGrid()" data-c="${esc(ct)}">${ct==='all'?'Semua':ct==='__paket'?'Paket':esc(ct)}</button>`).join(''); }
 const SVG_STAR='<svg viewBox="0 0 24 24" width="14" height="14" style="color:#b7791f"><path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z"/></svg>';
 const SVG_THUMB='<svg viewBox="0 0 24 24" width="14" height="14" style="color:#b0402f"><path fill="currentColor" d="M2 10h4v11H2zM8 10l4-8c1.7 0 3 1.3 3 3v3h5.2c1.2 0 2.1 1.1 1.9 2.3l-1.3 8c-.2 1-1 1.7-2 1.7H8z"/></svg>';
 function posTags(p){ const a=[]; if(p.tag_kids)a.push('<b title="Menu anak" style="font-size:10px;color:#2a78c4;letter-spacing:.02em">KIDS</b>'); if(p.tag_popular)a.push('<span title="Populer" style="display:inline-flex">'+SVG_STAR+'</span>'); if(p.tag_chef)a.push('<span title="Rekomendasi Chef" style="display:inline-flex">'+SVG_THUMB+'</span>'); return a.length?`<div style="position:absolute;top:6px;right:6px;display:flex;gap:4px;align-items:center">${a.join('')}</div>`:''; }
+/* ---- Paket bundling: isi & potongan ---- */
+function bunList(pid){ return (POS.bun&&POS.bun[pid])||[]; }
+function bunText(pid){ return bunList(pid).map(c=>{const cp=POS.products.find(x=>x.id===c.component_id); return Number(c.qty)+' '+(cp?cp.name:'?');}).join(', '); }
+function bunSave(p,st){ const bl=bunList(p.id); if(p.type!=='Bundling'||!bl.length)return 0; let n=0;
+  for(const c of bl){ const cp=POS.products.find(x=>x.id===c.component_id); if(!cp||prodPriceMissing(cp,st))return 0; n+=prodPrice(cp,st)*Number(c.qty); }
+  const s=n-prodPrice(p,st); return s>0.5?s:0; }
+const rpK=n=>n>=1000?(Math.round(n/100)/10).toString().replace('.',',')+'rb':String(Math.round(n));
+function posKitExpand(items){ const out=[]; items.forEach(i=>{ const p=POS.products.find(x=>x.id===i.product_id)||{}; const bl=p.type==='Bundling'?bunList(p.id):[];
+  if(bl.length){ bl.forEach(c=>{ const cp=POS.products.find(x=>x.id===c.component_id)||{}; out.push({product_id:c.component_id,qty:Number(c.qty)*Number(i.qty),note:i.note,takeaway:i.takeaway,bundle:p.name,kitchen:cp.kitchen}); }); }
+  else out.push(Object.assign({},i,{kitchen:p.kitchen})); }); return out; }
 function renderPosGrid(){
   const g=document.getElementById('pos-grid'); if(!g)return;
   const st=posCurType();
-  const list=POS.products.filter(p=>(POS.cat==='all'||p.category===POS.cat)&&prodAvailOn(p,st));
+  const list=POS.products.filter(p=>(POS.cat==='all'||(POS.cat==='__paket'?p.type==='Bundling':p.category===POS.cat))&&prodAvailOn(p,st));
   g.innerHTML=list.map(p=>{const avail=p.available!==false;
     return `<button ${avail?'':'disabled'} onclick="posAdd('${p.id}')" style="position:relative;text-align:left;padding:10px;border:1px solid var(--line);border-radius:10px;background:${avail?'#fff':'#f4f4f2'};opacity:${avail?1:.55};cursor:${avail?'pointer':'not-allowed'}">
-      ${posTags(p)}<div style="font-weight:600;font-size:13px${(p.tag_kids||p.tag_popular||p.tag_chef)?';padding-right:'+((p.tag_kids?30:0)+((p.tag_popular?1:0)+(p.tag_chef?1:0))*18)+'px':''}">${esc(p.name)}</div><div style="color:var(--muted);font-size:12px;margin-top:2px">${rp(prodPrice(p,st))}${prodPriceMissing(p,st)?'<span style="color:#9a5b1e"> *</span>':''}${avail?'':' · habis'}</div></button>`;
+      ${p.type==='Bundling'&&bunSave(p,st)?`<span style="position:absolute;top:-7px;right:8px;background:#1d7a4a;color:#fff;font-size:10px;font-weight:700;border-radius:10px;padding:1px 7px">Hemat ${rpK(bunSave(p,st))}</span>`:''}${posTags(p)}<div style="font-weight:600;font-size:13px${(p.tag_kids||p.tag_popular||p.tag_chef)?';padding-right:'+((p.tag_kids?30:0)+((p.tag_popular?1:0)+(p.tag_chef?1:0))*18)+'px':''}">${esc(p.name)}</div><div style="color:var(--muted);font-size:12px;margin-top:2px">${rp(prodPrice(p,st))}${prodPriceMissing(p,st)?'<span style="color:#9a5b1e"> *</span>':''}${avail?'':' · habis'}</div>${p.type==='Bundling'&&bunList(p.id).length?`<div style="color:var(--muted);font-size:10.5px;margin-top:3px;line-height:1.3">${esc(bunText(p.id))}</div>`:''}</button>`;
   }).join('')||'<div class="empty" style="grid-column:1/-1">Tidak ada produk di kategori ini.</div>';
 }
 function posAdd(pid){
@@ -1658,7 +1670,7 @@ function renderPosOrder(){
   POS.items.forEach(i=>{const p=POS.products.find(x=>x.id===i.product_id)||{}; const price=prodPrice(p,o.sales_type);
     const unp=prodPriceMissing(p,o.sales_type);
     rows+=`<div style="padding:6px 0;border-bottom:1px solid var(--line);${unp?'opacity:.5;background:repeating-linear-gradient(135deg,transparent 0 6px,rgba(154,91,30,.07) 6px 12px)':''}"><div style="display:flex;align-items:center;gap:6px">
-      <div style="flex:1"><div style="font-size:13px;font-weight:500">${esc(p.name||i.name)}${i.takeaway?' <span class="pill" style="background:#fdf1e3;color:#9a5b1e;font-size:10px">Bungkus</span>':''}</div>
+      <div style="flex:1"><div style="font-size:13px;font-weight:500">${esc(p.name||i.name)}${i.takeaway?' <span class="pill" style="background:#fdf1e3;color:#9a5b1e;font-size:10px">Bungkus</span>':''}</div>${p.type==='Bundling'&&bunList(p.id).length?`<div style="font-size:11px;color:var(--muted);line-height:1.35">${esc(bunText(p.id))}${bunSave(p,o.sales_type)?` · <span style="color:#1d7a4a;font-weight:600">hemat ${rp(bunSave(p,o.sales_type)*Number(i.qty))}</span>`:''}</div>`:''}
       <div style="font-size:12px;color:var(--muted)">${unp?'<span style="color:#9a5b1e;font-weight:600">Tidak ada harga '+esc(chanById(o.sales_type).label)+' · tidak ditagih</span>':rp(price)}${i.sent?' · ✓ dapur':''}${i.sent?` · <a href="#" onclick="posServe('${i.id}');return false" style="color:${i.served?'var(--teal)':'var(--muted)'}">${i.served?'✓ sudah disajikan':'tandai disajikan'}</a>`:''}${i.sent?'':` · <a href="#" onclick="posToggleTA('${i.id}');return false" style="color:var(--teal)">${i.takeaway?'batal bungkus':'bungkus'}</a>`}</div></div>
       ${i.sent?((POS.voidPend&&POS.voidPend[i.id])?`<span style="font-size:13px">×${i.qty}</span><span class="pill warn" style="font-size:10px">Void diminta</span>`:`<span style="font-size:13px">×${i.qty}</span><button class="btn danger sm" title="Void (otorisasi manager)" onclick="posVoidItem('${i.id}')">✕</button>`):
         `<button class="btn sec sm" onclick="posQty('${i.id}',-1)">−</button><span style="min-width:18px;text-align:center">${i.qty}</span><button class="btn sec sm" onclick="posQty('${i.id}',1)">+</button>`}
@@ -1765,7 +1777,7 @@ async function invReprint(id){
   const {data:items}=await sb.from('invoice_items').select('*').eq('invoice_id',id).order('id');
   const {data:pays}=await sb.from('payments').select('*').eq('invoice_id',id).order('created_at');
   const t={subtotal:inv.subtotal,discount_promo:inv.discount_promo,discount_member:inv.discount_member,voucher:inv.voucher,points_value:Number(inv.points_value||0),pointsRedeem:Number(inv.points_redeemed||0),service:inv.service,pb1:inv.pb1,delivery_fee:inv.delivery_fee||0,rounding:inv.rounding,total:inv.total,sales_type:inv.sales_type,points_earned:0};
-  const mapped=(items||[]).map(i=>({name:i.name,qty:i.qty,unit_price:i.unit_price,subtotal:i.subtotal}));
+  const mapped=(items||[]).map(i=>({product_id:i.product_id,name:i.name,qty:i.qty,unit_price:i.unit_price,subtotal:i.subtotal}));
   posPrintInvoice(inv,mapped,t,(pays||[]).map(p=>({method:p.method,amount:p.amount})),0,true);
 }
 function posPay(){
@@ -1872,7 +1884,8 @@ function printHTML(html){
   d.close(); setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),800);},250);
 }
 const outletHTML=()=>{const o=SETTINGS.outlet||{};return `<div class="c"><b>${esc(o.name||'71 Kitchen')}</b></div><div class="c" style="font-size:11px">${esc(o.address||'')}</div><div class="c" style="font-size:11px">${esc(o.phone||'')}</div>`;};
-const itemsHTML=its=>its.map(i=>`<div>${esc(i.name)}</div><div class="r"><span>${i.qty} × ${rp(i.unit_price)}</span><span>${rp(i.subtotal)}</span></div>`).join('');
+const bunSub=i=>i.product_id?bunText(i.product_id):'';
+const itemsHTML=its=>its.map(i=>`<div>${esc(i.name)}</div>${bunSub(i)?`<div style="font-size:10px">&nbsp;&nbsp;isi: ${esc(bunSub(i))}</div>`:''}<div class="r"><span>${i.qty} × ${rp(i.unit_price)}</span><span>${rp(i.subtotal)}</span></div>`).join('');
 const RL=(l,v)=>`<div class="r"><span>${l}</span><span>${v}</span></div>`;
 function posPrintInvoice(res,items,t,payments,change,isReprint){
   change=change||0;
@@ -1897,19 +1910,20 @@ function posPrintInvoice(res,items,t,payments,change,isReprint){
 function posPrintOrder(){
   const t=computeTotals(); const pf=posPriceField(POS.order.sales_type);
   const items=POS.items.filter(i=>!posUnp(i)).map(i=>{const p=POS.products.find(x=>x.id===i.product_id)||{}; const up=prodPrice(p,POS.order.sales_type);
-    return {name:(p.name||i.name)+(i.note?' ('+i.note+')':''),qty:Number(i.qty),unit_price:up,subtotal:up*Number(i.qty)};});
+    return {product_id:i.product_id,name:(p.name||i.name)+(i.note?' ('+i.note+')':''),qty:Number(i.qty),unit_price:up,subtotal:up*Number(i.qty)};});
   let h=outletHTML()+'<hr><div class="c"><b>NOTA PESANAN</b></div><div class="c" style="border:1px solid #000;padding:3px;margin:5px 0">BUKAN NOTA PEMBAYARAN</div>'+
     RL('Meja/Cust',esc(POS.order.table_no||POS.order.customer_name||'-'))+RL('Tipe',posTypeLabel(POS.order.sales_type))+(POS.order.customer_phone?RL('HP',esc(POS.order.customer_phone)):'')+(POS.order.delivery_address?'<div style="font-size:12px">Alamat: '+esc(POS.order.delivery_address)+'</div>':'')+'<div class="b"></div>'+itemsHTML(items)+'<div class="b"></div>'+
     '<div class="r" style="font-weight:bold"><span>TOTAL TAGIHAN</span><span>'+rp(t.total)+'</span></div><div class="b"></div><div class="c" style="font-size:11px">Pembayaran di kasir. Bukan bukti bayar.</div>';
   emitPrint(h,tOrder(t,items));
 }
 function posPrintTickets(info,items){
-  const list=(info||[]).map(tk=>{ const its=items.filter(i=>{const p=POS.products.find(x=>x.id===i.product_id)||{};return p.kitchen===tk.kitchen;}); return {tk,its}; });
+  items=posKitExpand(items);
+  const list=(info||[]).map(tk=>{ const its=items.filter(i=>i.kitchen===tk.kitchen); return {tk,its}; });
   if(btReady()&&getPrinter()){ let i=0; const next=()=>{ if(i>=list.length)return; const o=list[i++]; printThermal(tTicket(o.tk,o.its),next); }; next(); return; }
   list.forEach(o=>{ const tk=o.tk, its=o.its;
     let h=`<div class="c"><b>DAPUR ${esc(tk.kitchen.toUpperCase())}</b></div><hr>`+RL('No',tk.ticket_no)+
       RL('Meja/Cust',esc(POS.order.table_no||POS.order.customer_name||'-')+' · '+posTypeLabel(POS.order.sales_type))+'<hr>'+
-      its.map(i=>{const p=POS.products.find(x=>x.id===i.product_id)||{};return `<div style="font-size:15px"><b>${i.qty}×</b> ${esc(p.name)}${i.takeaway?' <b>[BUNGKUS]</b>':''}</div>${i.note?`<div style="font-size:11px">› ${esc(i.note)}</div>`:''}`;}).join('')+'<hr>';
+      its.map(i=>{const p=POS.products.find(x=>x.id===i.product_id)||{};return `<div style="font-size:15px"><b>${i.qty}×</b> ${esc(p.name)}${i.takeaway?' <b>[BUNGKUS]</b>':''}</div>${i.bundle?`<div style="font-size:10px">(Paket ${esc(i.bundle)})</div>`:''}${i.note?`<div style="font-size:11px">› ${esc(i.note)}</div>`:''}`;}).join('')+'<hr>';
     printHTML(h);
   });
 }
@@ -1925,7 +1939,7 @@ const tLR=(l,r)=>'[L]'+l+'[R]'+r+'\n';
 const tC=s=>'[C]'+s+'\n';
 const tL=s=>'[L]'+s+'\n';
 const tOutlet=()=>{ const o=SETTINGS.outlet||{}; let s='[C]<b>'+tEsc(o.name||'71 Kitchen')+'</b>\n'; if(o.address)s+=tC(tEsc(o.address)); if(o.phone)s+=tC(tEsc(o.phone)); return s; };
-const tItems=its=>its.map(i=>tL(tEsc(i.name))+'[L]  '+i.qty+' x '+rp(i.unit_price)+'[R]'+rp(i.subtotal)+'\n').join('');
+const tItems=its=>its.map(i=>tL(tEsc(i.name))+(bunSub(i)?tL('  isi: '+tEsc(bunSub(i))):'')+'[L]  '+i.qty+' x '+rp(i.unit_price)+'[R]'+rp(i.subtotal)+'\n').join('');
 function btPrint(text,id,cb){
   let n=0;
   const attempt=()=>{ n++;
@@ -2026,7 +2040,7 @@ function tOrder(t,items){
 }
 function tTicket(tk,its){
   let s="[C]<font size='big'><b>DAPUR "+tEsc(tk.kitchen.toUpperCase())+"</b></font>\n"+tDiv()+tLR('No',String(tk.ticket_no))+tL(tEsc((POS.order.table_no||POS.order.customer_name||'-')+' - '+posTypeLabel(POS.order.sales_type)))+tDiv();
-  s+=its.map(i=>{ const p=POS.products.find(x=>x.id===i.product_id)||{}; let l='[L]<b>'+i.qty+'x</b> '+tEsc(p.name)+(i.takeaway?' <b>[BUNGKUS]</b>':'')+'\n'; if(i.note)l+=tL('  > '+tEsc(i.note)); return l; }).join('');
+  s+=its.map(i=>{ const p=POS.products.find(x=>x.id===i.product_id)||{}; let l='[L]<b>'+i.qty+'x</b> '+tEsc(p.name)+(i.takeaway?' <b>[BUNGKUS]</b>':'')+'\n'+(i.bundle?tL('  (Paket '+tEsc(i.bundle)+')'):''); if(i.note)l+=tL('  > '+tEsc(i.note)); return l; }).join('');
   return s+tDiv();
 }
 let PR_LIST=[];
@@ -2533,7 +2547,7 @@ async function viewKitchen(){
 }
 async function loadKitchen(){
   const board=document.getElementById('kit-board'); if(!board)return;
-  const {data}=await sb.from('kitchen_tickets').select('*, order:orders(table_no,customer_name,sales_type), items:kitchen_ticket_items(id,qty,name,note,done)').eq('status','new').order('created_at');
+  const {data}=await sb.from('kitchen_tickets').select('*, order:orders(table_no,customer_name,sales_type), items:kitchen_ticket_items(id,qty,name,note,done,bundle_name)').eq('status','new').order('created_at');
   if(!data||!data.length){ board.innerHTML='<div class="empty">Tidak ada tiket aktif.</div>'; return; }
   board.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;align-items:stretch">'+
    data.map(t=>{const o=t.order||{};const tbl=o.table_no?('Meja '+o.table_no):(o.customer_name||'-');
@@ -2542,7 +2556,7 @@ async function loadKitchen(){
       <div style="font-size:12px;color:var(--muted);margin-bottom:8px">${esc(tbl)} · ${posTypeLabel(o.sales_type)} · ${new Date(t.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</div>
       <div style="flex:1 1 auto">${(t.items||[]).map(i=>`<label style="display:flex;gap:8px;align-items:flex-start;font-size:15px;padding:3px 0;cursor:pointer;${i.done?'opacity:.55':''}">
         <input type="checkbox" ${i.done?'checked':''} onchange="kitToggle('${i.id}',this.checked)" style="width:19px;height:19px;margin-top:2px;flex:0 0 auto">
-        <span style="${i.done?'text-decoration:line-through':''}"><b>${i.qty}×</b> ${esc(i.name)}${i.note?`<div style="font-size:12px;color:#9a5b1e;font-weight:500">› ${esc(i.note)}</div>`:''}</span></label>`).join('')}</div>
+        <span style="${i.done?'text-decoration:line-through':''}"><b>${i.qty}×</b> ${esc(i.name)}${i.bundle_name?`<div style="font-size:11px;color:var(--muted);font-weight:500">Paket ${esc(i.bundle_name)}</div>`:''}${i.note?`<div style="font-size:12px;color:#9a5b1e;font-weight:500">› ${esc(i.note)}</div>`:''}</span></label>`).join('')}</div>
       ${(()=>{const tot=(t.items||[]).length,dn=(t.items||[]).filter(x=>x.done).length;return `<div style="font-size:11px;color:${dn===tot&&tot?'var(--ok)':'var(--muted)'};margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">${dn}/${tot} selesai</div>`;})()}
       <button class="btn ${((t.items||[]).length&&(t.items||[]).every(x=>x.done))?'':'sec'}" style="width:100%;margin-top:8px;flex:none" onclick="kitDone('${t.id}')">Selesai — angkat tiket</button></div>`;
    }).join('')+'</div>';
@@ -3400,6 +3414,7 @@ let COMPO={product:null,raw:[],sea:[],prod:[]};
 async function openComposition(id){
   const {data:p}=await sb.from('products').select('id,name,type').eq('id',id).single();
   if(!p)return;
+  if(p.type==='Bundling'){ bldOpen(p.id); return; }
   if(p.type==='Jadi'){
     if(!confirm('Produk "'+p.name+'" bertipe "Jadi" — stok dikelola langsung (Edit / Pembelian), tanpa resep.\n\nUbah jadi tipe "Resep" supaya bisa mengisi bahan/resep?')) return;
     const {error}=await sb.from('products').update({type:'Resep'}).eq('id',id);
@@ -3453,6 +3468,97 @@ async function compoAddRecipe(){
   document.getElementById('cr_qty').value=''; renderCompo();
 }
 async function compoDelRecipe(id){ await sb.from('recipe_items').delete().eq('id',id); renderCompo(); }
+
+/* ==================== PEMBUAT PAKET BUNDLING ==================== */
+let BLD=null;
+async function bldOpen(id){
+  const [pr,D]=await Promise.all([sb.from('products').select('*').eq('active',true).order('name'),hppLoad()]);
+  if(pr.error||D.error){ alert('Gagal memuat: '+(pr.error?pr.error.message:D.error)); return; }
+  let cur=null, items=[];
+  if(id){
+    const [a,b]=await Promise.all([sb.from('products').select('*').eq('id',id).single(),sb.from('bundle_items').select('component_id,qty').eq('bundle_id',id)]);
+    cur=a.data; items=(b.data||[]).map(x=>({pid:x.component_id,qty:Number(x.qty)}));
+    if(!cur){ alert('Paket tidak ditemukan.'); return; }
+  }
+  BLD={id:id||null,cur,items,D,prod:(pr.data||[]).filter(p=>p.type!=='Bundling'&&p.id!==id),q:''};
+  const chs=activeChannels().filter(c=>!c.sameAsBase);
+  openModal(`<h2 style="margin-bottom:2px">${id?'Ubah paket':'Paket bundling baru'}</h2>
+   <p style="margin:0 0 8px;color:var(--muted);font-size:12.5px">Pilih menu yang masuk paket. Harga normal dan potongan terhitung otomatis.</p>
+   <label style="font-size:12px;color:var(--muted)">Nama paket</label><input id="bld_name" value="${esc(cur?cur.name:'')}" placeholder="mis. Paket Hemat Berdua">
+   <label style="font-size:12px;color:var(--muted);display:block;margin-top:8px">Cari menu untuk dimasukkan</label>
+   <input id="bld_q" placeholder="ketik nama menu..." oninput="BLD.q=this.value;bldAvail()">
+   <div id="bld-avail" style="max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px"></div>
+   <label style="font-size:12px;color:var(--muted);display:block;margin-top:10px">Isi paket</label>
+   <div id="bld-items"></div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px">
+    ${chs.map(c=>`<div><label style="font-size:12px;color:var(--muted)">Harga jual paket${c.base?' (Dine In)':' '+esc(c.label)}${c.base?'':' <span style="opacity:.7">· kosong = ikut Dine In</span>'}</label><input id="bld_p_${c.id}" inputmode="numeric" value="${cur&&Number(cur[c.field])>0?Number(cur[c.field]):''}" oninput="bldCalc()"></div>`).join('')}
+   </div>
+   <div id="bld-sum"></div><div id="bld-ch" style="overflow-x:auto"></div>
+   <div id="bld-msg" class="msg"></div>
+   <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn" onclick="bldSave()">Simpan paket</button></div>`);
+  bldAvail(); bldItems(); bldCalc();
+}
+function bldAvail(){
+  const q=(BLD.q||'').trim().toLowerCase(), used=new Set(BLD.items.map(i=>i.pid));
+  const l=BLD.prod.filter(p=>!used.has(p.id)&&(!q||String(p.name).toLowerCase().includes(q)||String(p.category||'').toLowerCase().includes(q))).slice(0,40);
+  document.getElementById('bld-avail').innerHTML=l.map(p=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:13px;cursor:pointer" onclick="bldAdd('${p.id}')"><span>${esc(p.name)}${p.category?` <small style="color:var(--muted)">· ${esc(p.category)}</small>`:''}${p.available===false?' <small style="color:#9a5b1e">· habis</small>':''}</span><span style="white-space:nowrap">${rp(p.price_dinein)} <b style="color:var(--teal)">+ Tambah</b></span></div>`).join('')||'<div style="padding:10px;color:var(--muted);font-size:13px">Tidak ada menu yang cocok.</div>';
+}
+function bldHpp(pid){ const cp=BLD.D.pm[pid]; if(!cp)return {last:0,avg:0,incomplete:true}; return hppCalc(BLD.D,cp); }
+function bldItems(){
+  const el=document.getElementById('bld-items');
+  el.innerHTML=BLD.items.length?BLD.items.map((it,ix)=>{const p=BLD.prod.find(x=>x.id===it.pid)||{name:'(menu tidak aktif)',price_dinein:0}; const hp=bldHpp(it.pid);
+    return `<div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)"><div style="font-size:13px">${esc(p.name)}<div style="font-size:11px;color:var(--muted)">${rp(p.price_dinein)} · HPP ${hp.incomplete&&!hp.last?'belum ada':rp(hp.last)}</div></div>
+     <div style="display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px"><button class="btn ghost sm" style="border:0" onclick="bldQty(${ix},-1)">−</button><b style="padding:0 8px">${it.qty}</b><button class="btn ghost sm" style="border:0" onclick="bldQty(${ix},1)">+</button></div>
+     <div style="min-width:78px;text-align:right;font-variant-numeric:tabular-nums;font-size:13px">${rp(Number(p.price_dinein)*it.qty)}</div></div>`;}).join(''):'<div style="color:var(--muted);font-size:13px;padding:8px 0">Belum ada isi. Klik menu di daftar atas untuk menambah.</div>';
+}
+function bldAdd(pid){ BLD.items.push({pid,qty:1}); bldAvail(); bldItems(); bldCalc(); }
+function bldQty(ix,d){ const it=BLD.items[ix]; it.qty+=d; if(it.qty<=0)BLD.items.splice(ix,1); bldAvail(); bldItems(); bldCalc(); }
+function bldPrices(){ const o={}; activeChannels().filter(c=>!c.sameAsBase).forEach(c=>{ const el=document.getElementById('bld_p_'+c.id); o[c.field]=el?inum(el.value):0; }); return o; }
+function bldCalc(){
+  if(!BLD)return; const pr=bldPrices(); const bp=Object.assign({price_dinein:0},pr);
+  let hl=0,ha=0,hmiss=false; BLD.items.forEach(it=>{const h=bldHpp(it.pid); hl+=h.last*it.qty; ha+=h.avg*it.qty; if(h.incomplete&&!h.last)hmiss=true;});
+  const base=Number(bp.price_dinein)||0;
+  const nrm=c=>{ let n=0; for(const it of BLD.items){ const cp=BLD.prod.find(x=>x.id===it.pid); if(!cp||prodPriceMissing(cp,c.id))return null; n+=prodPrice(cp,c.id)*it.qty; } return BLD.items.length?n:null; };
+  const dineC=CHANNELS.find(c=>c.base), nD=nrm(dineC);
+  let s='';
+  if(!BLD.items.length) s='';
+  else{
+    const disc=nD!=null&&base>0?nD-base:null, pct=disc!=null&&nD>0?disc/nD*100:0;
+    const laba=base-hl;
+    s=`<div style="background:var(--tealbg,#e3efeb);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:13px">
+     <div style="display:flex;justify-content:space-between"><span>Harga normal (jumlah isi)</span><b>${nD!=null?rp(nD):'—'}</b></div>
+     <div style="display:flex;justify-content:space-between;color:${disc!=null&&disc<0?'#a12622':'#1d7a4a'};font-weight:700"><span>${disc!=null&&disc<0?'Paket lebih mahal':'Potongan'}</span><span>${base>0&&disc!=null?(disc>=0?'− ':'+ ')+rp(Math.abs(disc))+' ('+Math.abs(pct).toFixed(1).replace('.',',')+'%)':'isi harga paket'}</span></div>
+     <div style="display:flex;justify-content:space-between"><span>HPP paket</span><span>${hmiss?'sebagian belum ada · ':''}${rp(hl)}</span></div>
+     ${base>0?`<div style="display:flex;justify-content:space-between"><span>Laba kotor paket</span><span style="color:${laba<0?'#a12622':'inherit'}">${rp(laba)}${base>0?' ('+(laba/base*100).toFixed(1).replace('.',',')+'%)':''}</span></div>`:''}
+     ${base>0&&laba<0?`<div style="color:#a12622;font-weight:600;margin-top:4px">Harga paket di bawah HPP: rugi ${rp(-laba)} per paket.</div>`:''}
+     ${disc!=null&&disc<0?`<div style="color:#a12622;margin-top:4px">Harga paket lebih mahal dari beli satuan.</div>`:''}</div>`;
+  }
+  document.getElementById('bld-sum').innerHTML=s;
+  const rows=activeChannels().map(c=>{ const n=nrm(c); const v=prodPrice(bp,c.id); const own=c.base||c.sameAsBase?base>0:Number(pr[c.field])>0;
+    const d=n!=null&&v>0?n-v:null;
+    return `<div class="bldr"><div>${esc(c.base?'Dine In':c.label)}</div><div style="text-align:right">${n!=null?rp(n):'<span style="color:#9a5b1e">isi belum berharga</span>'}</div><div style="text-align:right">${v>0?rp(v):'—'}${!own&&!c.sameAsBase&&v>0?' <small style="color:var(--muted)">(ikut Dine In)</small>':''}</div><div style="text-align:right;color:${d!=null&&d<0?'#a12622':'#1d7a4a'}">${d!=null?(d>=0?rp(d):'+'+rp(-d))+(n>0?' · '+Math.abs(d/n*100).toFixed(0)+'%':''):'—'}</div></div>`; }).join('');
+  document.getElementById('bld-ch').innerHTML=BLD.items.length?`<style>.bldr{display:grid;grid-template-columns:.9fr 1fr 1.1fr 1fr;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px;font-variant-numeric:tabular-nums}</style><div style="margin-top:10px"><div class="bldr" style="color:var(--muted);font-size:11px;font-weight:600"><div>Channel</div><div style="text-align:right">Normal</div><div style="text-align:right">Harga paket</div><div style="text-align:right">Potongan</div></div>${rows}</div>`:'';
+}
+async function bldSave(){
+  const name=(document.getElementById('bld_name').value||'').trim(), pr=bldPrices();
+  if(!name){ msg('bld-msg','Nama paket wajib diisi.','err'); return; }
+  if(!BLD.items.length){ msg('bld-msg','Isi paket masih kosong.','err'); return; }
+  if(!(pr.price_dinein>0)){ msg('bld-msg','Harga jual paket (Dine In) wajib diisi.','err'); return; }
+  msg('bld-msg','Menyimpan...','');
+  const fields=Object.assign({name,type:'Bundling',kitchen:null},pr);
+  // kosongkan harga channel yang tidak diisi = ikut harga dasar
+  Object.keys(fields).forEach(k=>{ if(k.startsWith('price_')&&k!=='price_dinein'&&!(fields[k]>0))fields[k]=null; });
+  const autoDesc='Isi paket: '+BLD.items.map(it=>{const p=BLD.prod.find(x=>x.id===it.pid); return it.qty+' '+(p?p.name:'?');}).join(', ');
+  const oldDesc=BLD.cur&&BLD.cur.description; if(!oldDesc||String(oldDesc).startsWith('Isi paket:')) fields.description=autoDesc;
+  let id=BLD.id;
+  if(id){ const {error}=await sb.from('products').update(fields).eq('id',id); if(error){ msg('bld-msg','Gagal: '+error.message,'err'); return; } }
+  else{ fields.available=true; fields.active=true; const {data,error}=await sb.from('products').insert(fields).select('id').single(); if(error){ msg('bld-msg','Gagal: '+error.message,'err'); return; } id=data.id; }
+  const d=await sb.from('bundle_items').delete().eq('bundle_id',id);
+  if(d.error){ msg('bld-msg','Gagal menyimpan isi paket: '+d.error.message,'err'); return; }
+  const ins=await sb.from('bundle_items').insert(BLD.items.map(it=>({bundle_id:id,component_id:it.pid,qty:it.qty})));
+  if(ins.error){ msg('bld-msg','Isi paket gagal disimpan: '+ins.error.message+'. Buka paket ini lagi dan simpan ulang.','err'); return; }
+  closeModal(); crud(CFG.product);
+}
 async function compoAddBundle(){
   const comp=document.getElementById('cb_prod').value, qty=qnum(document.getElementById('cb_qty').value);
   if(!comp||!(qty>0)){ msg('cp-msg','Pilih produk & qty.','err'); return; }
