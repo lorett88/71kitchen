@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.40';
+const APP_VER='2026-07-06.41';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -420,7 +420,7 @@ const CFG={
       {k:'avg_cost',l:'HPP / harga beli (utk produk Jadi)',type:'num'},
       {k:'stock',l:'Stok (utk Jadi)',type:'num'},{k:'min_stock',l:'Stok Min',type:'num'},
       {k:'available',l:'Tersedia',type:'bool'}],
-    cols:[{k:'name',l:'Nama',dot:'available'},{k:'category',l:'Kategori'},{k:'type',l:'Jenis',badge:{Jadi:'J',Resep:'R',Bundling:'B'}},{k:'kitchen',l:'Dapur'},{k:'price_dinein',l:'Harga',num:true,money:true}],
+    cols:[{k:'name',l:'Nama',dot:'available'},{k:'category',l:'Kategori'},{k:'type',l:'Jenis',badge:{Jadi:'Jadi',Resep:'Resep',Bundling:'Paket'}},{k:'kitchen',l:'Dapur'},{k:'price_dinein',l:'Harga',num:true,money:true}],
     rowAction:{label:'Komposisi',fn:'openComposition',show:r=>r.type!=='Jadi'}},
   raw:{table:'raw_materials',title:'Bahan Baku',archive:true,
     fields:[
@@ -486,7 +486,7 @@ async function crud(cfg){
   const tbl=document.getElementById('tbl');
   if(error){ tbl.innerHTML=`<div class="empty">Gagal memuat: ${esc(error.message)}</div>`; return; }
   CRUD.data=data||[];
-  if(hasCat){ const sel=document.getElementById('cr_cat'); if(sel){ const cats=[...new Set(CRUD.data.map(r=>r.category).filter(Boolean))].sort(); sel.innerHTML='<option value="all">Semua kategori</option>'+cats.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join(''); } }
+  if(hasCat){ const sel=document.getElementById('cr_cat'); if(sel){ const cats=[...new Set(CRUD.data.map(r=>r.category).filter(Boolean))].sort(); sel.innerHTML='<option value="all">Semua kategori</option>'+(cfg.table==='products'?'<option value="__paket">Paket bundling</option>':'')+cats.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join(''); } }
   renderCrud();
 }
 const fmtn=v=>{const n=Number(v);return isNaN(n)?esc(v):n.toLocaleString('id-ID');};
@@ -495,7 +495,8 @@ function renderCrud(){
   const q=CRUD.q.trim().toLowerCase();
   const data=CRUD.data.filter(r=>{
     if(q && !(String(r.name||'').toLowerCase().includes(q)||String(r.code||'').toLowerCase().includes(q)||String(r.phone||'').includes(q)||String(r.address||'').toLowerCase().includes(q)))return false;
-    if(CRUD.cat!=='all' && r.category!==CRUD.cat)return false;
+    if(CRUD.cat==='__paket'&&r.type!=='Bundling')return false;
+    if(CRUD.cat!=='all' && CRUD.cat!=='__paket' && r.category!==CRUD.cat)return false;
     if(CRUD.kel!=='all' && r.kelompok!==CRUD.kel)return false;
     if(cfg.archive){ if(CRUD.st==='active'&&r.active===false)return false; if(CRUD.st==='inactive'&&r.active!==false)return false; }
     return true;
@@ -503,7 +504,7 @@ function renderCrud(){
   if(!CRUD.data.length){ tbl.innerHTML=`<div class="empty">Belum ada data. Tambah manual atau lewat Impor Excel.</div>`; return; }
   if(!data.length){ tbl.innerHTML=`<div class="empty">Tidak ada data yang cocok dengan pencarian/filter.</div>`; return; }
   const kid=keyOf(cfg), J=x=>JSON.stringify(x);
-  const btns=(r,archived)=>`${cfg.rowAction&&!archived&&(!cfg.rowAction.show||cfg.rowAction.show(r))?`<button class="btn sec sm" onclick='${cfg.rowAction.fn}(${J(r.id)})'>${cfg.rowAction.label}</button>`:''}<button class="btn sec sm" onclick='editRow(CFG.${kid},${J(r.id)})'>Edit</button>${archived?`<button class="btn sec sm" onclick='restoreRow("${cfg.table}",${J(r.id)})'>Aktifkan</button>`:(cfg.archive?`<button class="btn sec sm" onclick='nonaktifRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Nonaktifkan</button>`:'')}${ME.role==='owner'?`<button class="btn danger sm" onclick='delRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Hapus</button>`:(DELREQ_TABLES.includes(cfg.table)?`<button class="btn ghost sm" onclick='reqDelete("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Ajukan hapus</button>`:'')}`;
+  const btns=(r,archived)=>(cfg.table==='products'&&r.type==='Bundling'&&!archived)?`<button class="btn sm" onclick='bldOpen(${J(r.id)})'>Ubah Paket</button><button class="btn sec sm" onclick='nonaktifRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Nonaktifkan</button>`:`${cfg.rowAction&&!archived&&(!cfg.rowAction.show||cfg.rowAction.show(r))?`<button class="btn sec sm" onclick='${cfg.rowAction.fn}(${J(r.id)})'>${cfg.rowAction.label}</button>`:''}<button class="btn sec sm" onclick='editRow(CFG.${kid},${J(r.id)})'>Edit</button>${archived?`<button class="btn sec sm" onclick='restoreRow("${cfg.table}",${J(r.id)})'>Aktifkan</button>`:(cfg.archive?`<button class="btn sec sm" onclick='nonaktifRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Nonaktifkan</button>`:'')}${ME.role==='owner'?`<button class="btn danger sm" onclick='delRow("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Hapus</button>`:(DELREQ_TABLES.includes(cfg.table)?`<button class="btn ghost sm" onclick='reqDelete("${cfg.table}",${J(r.id)},"${esc(r.name)}")'>Ajukan hapus</button>`:'')}`;
   const warn=r=>{ let w=''; const isMat=(cfg.table==='raw_materials'||cfg.table==='seasonings');
     if(isMat){ const st=Number(r.stock||0), mn=Number(r.min_stock||0);
       if(st<0)w+='<span class="wpill">Stok minus</span>'; else if(mn>0&&st<mn)w+='<span class="wpill" style="background:#fcefe2;color:#9a5b1e">Stok rendah</span>';
@@ -3491,7 +3492,7 @@ async function bldOpen(id){
    <label style="font-size:12px;color:var(--muted);display:block;margin-top:10px">Isi paket</label>
    <div id="bld-items"></div>
    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px">
-    ${chs.map(c=>`<div><label style="font-size:12px;color:var(--muted)">Harga jual paket${c.base?' (Dine In)':' '+esc(c.label)}${c.base?'':' <span style="opacity:.7">· kosong = ikut Dine In</span>'}</label><input id="bld_p_${c.id}" inputmode="numeric" value="${cur&&Number(cur[c.field])>0?Number(cur[c.field]):''}" oninput="bldCalc()"></div>`).join('')}
+    ${chs.map(c=>`<div><label style="font-size:12px;color:var(--muted)">Harga jual paket${c.base?' (Dine In)':' '+esc(c.label)}${c.base?'':' <span style="opacity:.7">· kosong = tidak dijual di sini</span>'}</label><input id="bld_p_${c.id}" inputmode="numeric" value="${cur&&Number(cur[c.field])>0?Number(cur[c.field]):''}" oninput="bldCalc()"></div>`).join('')}
    </div>
    <div id="bld-sum"></div><div id="bld-ch" style="overflow-x:auto"></div>
    <div id="bld-msg" class="msg"></div>
@@ -3534,7 +3535,8 @@ function bldCalc(){
      ${disc!=null&&disc<0?`<div style="color:#a12622;margin-top:4px">Harga paket lebih mahal dari beli satuan.</div>`:''}</div>`;
   }
   document.getElementById('bld-sum').innerHTML=s;
-  const rows=activeChannels().map(c=>{ const n=nrm(c); const v=prodPrice(bp,c.id); const own=c.base||c.sameAsBase?base>0:Number(pr[c.field])>0;
+  const rows=activeChannels().map(c=>{ const sold=c.base||c.sameAsBase||Number(pr[c.field])>0; if(!sold) return `<div class="bldr" style="color:var(--muted)"><div>${esc(c.label)}</div><div style="text-align:right;grid-column:2/5">tidak dijual di channel ini</div></div>`;
+    const n=nrm(c); const v=prodPrice(bp,c.id); const own=true;
     const d=n!=null&&v>0?n-v:null;
     return `<div class="bldr"><div>${esc(c.base?'Dine In':c.label)}</div><div style="text-align:right">${n!=null?rp(n):'<span style="color:#9a5b1e">isi belum berharga</span>'}</div><div style="text-align:right">${v>0?rp(v):'—'}${!own&&!c.sameAsBase&&v>0?' <small style="color:var(--muted)">(ikut Dine In)</small>':''}</div><div style="text-align:right;color:${d!=null&&d<0?'#a12622':'#1d7a4a'}">${d!=null?(d>=0?rp(d):'+'+rp(-d))+(n>0?' · '+Math.abs(d/n*100).toFixed(0)+'%':''):'—'}</div></div>`; }).join('');
   document.getElementById('bld-ch').innerHTML=BLD.items.length?`<style>.bldr{display:grid;grid-template-columns:.9fr 1fr 1.1fr 1fr;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px;font-variant-numeric:tabular-nums}</style><div style="margin-top:10px"><div class="bldr" style="color:var(--muted);font-size:11px;font-weight:600"><div>Channel</div><div style="text-align:right">Normal</div><div style="text-align:right">Harga paket</div><div style="text-align:right">Potongan</div></div>${rows}</div>`:'';
