@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.34';
+const APP_VER='2026-07-06.35';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -2533,6 +2533,15 @@ async function kitToggle(itemId,val){
 
 /* ==================== BOOKING ==================== */
 let BKLINES=[], BKPRODS=[];
+/* Status booking: "Lunas" = pembayaran saja (tidak berarti sudah dimasak). Status dapur terpisah. */
+function bkStatusPill(b){ const m={booked:['warn','Belum lunas'],settled:['','Lunas'],done:['','Selesai'],void:['bad','Batal']}; const x=m[b.status]||['',b.status]; return `<span class="pill ${x[0]}">${x[1]}</span>`; }
+function bkKitchenCell(b){
+  const past=b.event_date<new Date().toISOString().slice(0,10);
+  const fmt=d=>new Date(d).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  if(b.kitchen_sent_at) return `<span class="pill" title="Tiket dapur sudah dibuat">✓ Sudah ke dapur · ${fmt(b.kitchen_sent_at)}</span>${isMgr()?` <a href="#" onclick="bkKitchen('${b.id}',true);return false" style="font-size:12px;color:var(--muted)">kirim ulang</a>`:''}`;
+  if(past&&!isMgr()) return '<span style="font-size:12px;color:var(--muted)">Acara sudah lewat</span>';
+  return `<button class="btn sec sm" onclick="bkKitchen('${b.id}')">Kirim ke Dapur</button>`;
+}
 async function viewBooking(){
   const {data:pr}=await sb.from('products').select('id,name,kitchen,price_dinein').eq('active',true).order('name'); BKPRODS=pr||[];
   document.getElementById('content').innerHTML=`<div class="pagehead"><h2>Booking</h2><button class="btn" onclick="bkNew()">+ Booking Baru</button></div><div class="panel" id="bk-tbl"><div class="empty">Memuat...</div></div>`;
@@ -2543,8 +2552,8 @@ async function viewBooking(){
   tbl.innerHTML=`<table><thead><tr><th>Acara</th><th>Customer</th><th class="num">Pax</th><th class="num">Total</th><th class="num">Terbayar</th><th>Status</th><th></th></tr></thead><tbody>`+
    data.map(b=>{const days=Math.ceil((new Date(b.event_date)-today)/86400000); const soon=days>=0&&days<=5&&b.paid<b.total;
      return `<tr><td>${b.event_date}${soon?` <span class="pill warn">H-${days}</span>`:''}</td><td>${esc(b.customer_name)}<div style="font-size:11px;color:var(--muted)">${esc(b.phone||'')}</div></td>
-      <td class="num">${b.pax}</td><td class="num">${rp(b.total)}</td><td class="num">${rp(b.paid)}</td><td>${statusPill(b.status)}</td>
-      <td class="num"><button class="btn sec sm" onclick="bkDetail('${b.id}')">Detail</button> ${b.paid<b.total?`<button class="btn sm" onclick="bkPay('${b.id}',${b.total-b.paid})">Bayar</button> `:''}<button class="btn sec sm" onclick="bkKitchen('${b.id}')">Ke Dapur</button>${isMgr()?` <button class="btn danger sm" onclick="bkVoid('${b.id}')">Void</button>`:''}</td></tr>`;
+      <td class="num">${b.pax}</td><td class="num">${rp(b.total)}</td><td class="num">${rp(b.paid)}</td><td>${bkStatusPill(b)}</td>
+      <td class="num"><button class="btn sec sm" onclick="bkDetail('${b.id}')">Detail</button> ${b.paid<b.total?`<button class="btn sm" onclick="bkPay('${b.id}',${b.total-b.paid})">Bayar</button> `:''}${bkKitchenCell(b)}${isMgr()?` <button class="btn danger sm" onclick="bkVoid('${b.id}')">Void</button>`:''}</td></tr>`;
    }).join('')+'</tbody></table>';
 }
 function bkNew(){ BKLINES=[{product_id:'',qty:1}]; openModal('<div id="bk-body"></div>'); renderBkModal(); }
@@ -2682,9 +2691,11 @@ function bkPrintNow(){
     +tDiv()+tC('Terima kasih');
   emitPrint(h,t);
 }
-async function bkKitchen(id){
-  if(!confirm('Kirim pesanan booking ini ke dapur?'))return;
-  const {data:b}=await sb.from('bookings').select('customer_name').eq('id',id).single();
+async function bkKitchen(id,force){
+  const {data:b}=await sb.from('bookings').select('customer_name,event_date,kitchen_sent_at').eq('id',id).single();
+  if(b.kitchen_sent_at&&!force){ alert('Booking ini sudah dikirim ke dapur pada '+new Date(b.kitchen_sent_at).toLocaleString('id-ID')+'. Muat ulang halaman Booking.'); viewBooking(); return; }
+  if(force){ if(!confirm('Booking ini SUDAH pernah dikirim ke dapur. Kirim ulang akan membuat tiket baru dan makanan dimasak dua kali. Lanjutkan?'))return; }
+  else if(!confirm('Kirim pesanan booking ini ke dapur sekarang?'+(b.event_date!==new Date().toISOString().slice(0,10)?'\n\nCatatan: tanggal acara '+b.event_date+', bukan hari ini.':'')))return;
   const {data:items}=await sb.from('booking_items').select('product_id,qty, product:products(kitchen)').eq('booking_id',id);
   if(!items||!items.length){ alert('Booking belum ada menu.'); return; }
   const {data:ord,error}=await sb.from('orders').insert({sales_type:'dinein',customer_name:'Booking: '+(b.customer_name||''),status:'open'}).select().single();
@@ -2693,6 +2704,9 @@ async function bkKitchen(id){
   const {data:tk,error:e2}=await sb.rpc('create_kitchen_tickets',{p_order:ord.id});
   if(e2){ alert('Gagal tiket: '+e2.message); return; }
   await sb.from('orders').update({status:'billed'}).eq('id',ord.id);
+  const {error:e3}=await sb.from('bookings').update({kitchen_sent_at:new Date().toISOString(),kitchen_sent_by:ME.id||null}).eq('id',id);
+  if(e3)alert('Tiket sudah dibuat, tetapi penanda "sudah ke dapur" gagal disimpan: '+e3.message+'. Jangan kirim ulang. Pastikan rilis7_booking_dapur.sql sudah dijalankan.');
+  viewBooking();
   alert('Tiket dapur dibuat: '+((tk||[]).map(x=>x.ticket_no).join(', ')||'-'));
 }
 
