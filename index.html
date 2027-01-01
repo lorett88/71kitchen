@@ -236,7 +236,7 @@ const LS_URL='kit_sb_url', LS_KEY='kit_sb_key';
 const DEFAULT_URL='https://ehorzoooqinfcmgyitju.supabase.co';
 const DEFAULT_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVob3J6b29vcWluZmNtZ3lpdGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2Mjk0MjUsImV4cCI6MjA5ODIwNTQyNX0.Y8ME7LPHgoTayA1CwnC9Q3oXHHNE9G_s_lVHdNkxFPI';
 let sb=null, ME={username:'',role:'',id:''}, SETTINGS={}, POLL=null, SHIFT=null;
-const APP_VER='2026-07-06.58';
+const APP_VER='2026-07-06.59';
 document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VER);});
 /* Tabel responsif otomatis: tiap tabel diberi label kolom agar jadi kartu di layar kecil */
 function rspTables(){
@@ -257,7 +257,7 @@ async function boot(){
   if(!url||!key){ show('screen-config'); return; }
   sb=window.supabase.createClient(url,key);
   const {data:{session}}=await sb.auth.getSession();
-  if(session){ await afterLogin(); } else { show('screen-login'); }
+  if(session){ await afterLogin(true); } else { show('screen-login'); }
 }
 function saveConfig(){
   const url=document.getElementById('cfg-url').value.trim(), key=document.getElementById('cfg-key').value.trim();
@@ -277,7 +277,8 @@ async function doLogin(){
   if(error){ msg('lg-msg','Login gagal: username atau password salah.','err'); return; }
   await afterLogin();
 }
-async function afterLogin(){
+function lastPage(){ try{ const x=JSON.parse(localStorage.getItem('last_page')||'null'); if(x&&x.u===ME.id&&Date.now()-x.t<12*3600e3&&okMenu(x.p)&&MENU.some(m=>m.id===x.p))return x.p; }catch(e){} return null; }
+async function afterLogin(resume){
   const {data:{user}}=await sb.auth.getUser();
   const {data,error}=await sb.from('app_users').select('username,full_name,role').eq('id',user.id).single();
   if(error||!data){ msg('lg-msg','Akun belum terdaftar di app_users. Hubungi Owner.','err'); await sb.auth.signOut(); show('screen-login'); return; }
@@ -287,7 +288,7 @@ async function afterLogin(){
   document.getElementById('who-role').textContent=ME.role;
   document.getElementById('brand-name').textContent=(SETTINGS.outlet&&SETTINGS.outlet.name)||'71 Kitchen';
   await loadShift();
-  buildNav(); show('app'); go(ME.role==='waiter'?'wmeja':'dashboard');
+  buildNav(); show('app'); go((resume&&lastPage())||(ME.role==='waiter'?'wmeja':'dashboard'));
   try{ sb.from('expenses').select('item_name').limit(1).then(r=>{ if(r&&r.error&&/item_name|column|schema/i.test(r.error.message||'')){ const m=document.querySelector('.main'); if(m&&!document.getElementById('mig-warn')){ const d=document.createElement('div'); d.id='mig-warn'; d.style.cssText='background:#fdecea;color:#a12622;padding:10px 16px;font-size:13px'; d.innerHTML='<b>Database belum diperbarui.</b> Jalankan <code>rilis1_akuntabilitas.sql</code> di Supabase SQL Editor (setelah Backup), lalu muat ulang halaman ini.'; m.prepend(d); } } }); }catch(e){}
 }
 async function doLogout(){ await sb.auth.signOut(); show('screen-login'); }
@@ -396,8 +397,35 @@ function renderTabs(id){
   bar.innerHTML=tabs.map(t=>`<a class="${t===id?'active':''}" onclick="go('${t}')">${esc((MENU.find(m=>m.id===t)||{}).label||t)}</a>`).join('');
 }
 let CUR_PAGE='dashboard';
-function go(id){
-  CUR_PAGE=id;
+/* ---- Setelah simpan/setujui, halaman yang sama dimuat ulang TANPA berpindah posisi ----
+   Isi lama tetap tampil sampai isi baru siap, lalu ditukar. Pindah menu tetap mulai dari atas. */
+let KEEPK=null, KEEPT=0;
+function keepClear(){ document.querySelectorAll('.keep-ghost').forEach(g=>g.remove()); const c=document.getElementById('content'); if(c)c.style.display=''; }
+function keepWrap(name){
+  const f=window[name]; if(typeof f!=='function')return;
+  window[name]=function(){
+    const key=name+JSON.stringify([].slice.call(arguments)), c=document.getElementById('content'), same=KEEPK===key&&c&&c.children.length>0;
+    KEEPK=key; if(!same){ keepClear(); return f.apply(this,arguments); }
+    const t=++KEEPT, y=window.scrollY, inner={}; let old=document.querySelector('.keep-ghost');
+    if(!old){
+      c.querySelectorAll('[id]').forEach(e=>{ if(e.scrollTop||e.scrollLeft)inner[e.id]=[e.scrollTop,e.scrollLeft]; });
+      const a=c.querySelectorAll('input,select,textarea'), g=c.cloneNode(true), b=g.querySelectorAll('input,select,textarea'); a.forEach((e,i)=>{ b[i].value=e.type==='file'?'':e.value; b[i].checked=e.checked; b[i].removeAttribute('name'); });
+      g.removeAttribute('id'); g.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id')); g.classList.add('keep-ghost'); g.style.pointerEvents='none'; g.style.opacity='.75'; g.setAttribute('aria-hidden','true');
+      c.parentNode.insertBefore(g,c); c.style.display='none';
+    }
+    let done=false; const r=f.apply(this,arguments), fin=()=>{ done=true; }; Promise.resolve(r).then(fin,fin);
+    const t0=Date.now(), tick=()=>{
+      if(t!==KEEPT||KEEPK!==key)return;
+      const busy=!done||[...c.querySelectorAll('.empty')].some(e=>/^Memuat/.test(e.textContent.trim()));
+      if(busy&&Date.now()-t0<12000){ setTimeout(tick,40); return; }
+      const y2=window.scrollY; keepClear(); window.scrollTo(0,y2); Object.keys(inner).forEach(k=>{ const e=document.getElementById(k); if(e){ e.scrollTop=inner[k][0]; e.scrollLeft=inner[k][1]; } });
+    }; setTimeout(tick,0); return r;
+  };
+}
+function goKeep(){ if(groupOf(CUR_PAGE)&&CRUD.cfg&&CFG[CUR_PAGE]===CRUD.cfg)return crudKeep(CRUD.cfg); return go(CUR_PAGE,true); }
+function go(id,keep){
+  if(!keep){ KEEPK=null; KEEPT++; keepClear(); if(id!==CUR_PAGE)window.scrollTo(0,0); }
+  CUR_PAGE=id; try{ localStorage.setItem('last_page',JSON.stringify({u:ME.id,p:id,t:Date.now()})); }catch(e){}
   setTimeout(wakeCheck,400);
   if(POLL){clearInterval(POLL);POLL=null;}
   const _g=groupOf(id); document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',!!_g&&a.dataset.id===_g.id)); renderTabs(id);
@@ -414,7 +442,9 @@ function go(id){
 /* ---------- Helpers ---------- */
 const rp=n=>'Rp '+Math.round(Number(n||0)).toLocaleString('id-ID');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
-function openModal(html){document.getElementById('modal').innerHTML='<button class="modal-x" type="button" onclick="closeModal()" aria-label="Tutup">✕</button>'+html;document.getElementById('modal-bg').style.display='grid';}
+const modalT=()=>{ const t=document.querySelector('#modal h2'); return t?t.textContent:''; };
+function openModal(html){const _m=document.getElementById('modal'),_o=document.getElementById('modal-bg').style.display==='grid',_t=_o?modalT():'',_y=_m.scrollTop;_openModal(html);_m.scrollTop=(_o&&_t&&_t===modalT())?_y:0;}
+function _openModal(html){document.getElementById('modal').innerHTML='<button class="modal-x" type="button" onclick="closeModal()" aria-label="Tutup">✕</button>'+html;document.getElementById('modal-bg').style.display='grid';}
 var MODAL_CLOSE_HOOK=null;
 function closeModal(){document.getElementById('modal-bg').style.display='none';if(MODAL_CLOSE_HOOK){var hk=MODAL_CLOSE_HOOK;MODAL_CLOSE_HOOK=null;try{hk();}catch(e){}}}
 (function(){var mb=document.getElementById('modal-bg');var down=false;
@@ -583,7 +613,15 @@ async function crud(cfg){
   renderCrud();
   if(KP&&KP.table===cfg.table&&KP.y)window.scrollTo(0,KP.y);
 }
-function crudKeep(cfg,forceSt){ cfg=cfg||(CRUD&&CRUD.cfg); if(!cfg)return; const same=CRUD.cfg&&CRUD.cfg.table===cfg.table; window.KEEP_CRUD=same?{table:cfg.table,q:CRUD.q,cat:CRUD.cat,kel:CRUD.kel,st:CRUD.st,forceSt:!!forceSt,y:window.scrollY}:null; return crud(cfg); }
+async function crudSoft(cfg){
+  const y=window.scrollY; if(window.NEXT_ST){ CRUD.st=window.NEXT_ST; window.NEXT_ST=null; const s=document.getElementById('cr_st'); if(s)s.value=CRUD.st; }
+  const [,r]=await Promise.all([loadActReq(cfg.table),selAllN(cfg.table,cfg.select||'*')]); if(ME.role==='owner')loadActBox();
+  if(CRUD.cfg!==cfg||!document.getElementById('tbl'))return; if(r.error){ alert('Gagal memuat ulang: '+r.error.message); return; }
+  CRUD.data=r.data||[]; const sel=document.getElementById('cr_cat');
+  if(sel)[...new Set(CRUD.data.map(x=>x.category).filter(Boolean))].forEach(k=>{ if(![...sel.options].some(o=>o.value===k||o.textContent===k))sel.add(new Option(k,k)); });
+  renderCrud(); window.scrollTo(0,y);
+}
+function crudKeep(cfg,forceSt){ cfg=cfg||(CRUD&&CRUD.cfg); if(!cfg)return; if(CRUD.cfg===cfg&&document.getElementById('tbl')&&CRUD.data.length)return crudSoft(cfg); const same=CRUD.cfg&&CRUD.cfg.table===cfg.table; window.KEEP_CRUD=same?{table:cfg.table,q:CRUD.q,cat:CRUD.cat,kel:CRUD.kel,st:CRUD.st,forceSt:!!forceSt,y:window.scrollY}:null; return crud(cfg); }
 const fmtn=v=>{const n=Number(v);return isNaN(n)?esc(v):n.toLocaleString('id-ID');};
 function renderCrud(){
   const cfg=CRUD.cfg, tbl=document.getElementById('tbl'); if(!cfg||!tbl)return;
@@ -2439,7 +2477,7 @@ function statusPill(s){const m={requested:['warn','Menunggu'],approved:['','Dise
 let S3={pur:[],sup:[],raw:[],sea:[],prod:[],acct:[],ecat:[]};
 async function s3load(keys){
   const map={sup:['suppliers','id,name,active'],raw:['raw_materials','id,name,unit_buy,unit_use,avg_cost,last_cost,conversion,stock,kelompok,active'],
-    sea:['seasonings','id,name,unit,avg_cost,last_cost,stock,kelompok,active'],prod:['products','id,name,stock,type,last_cost,active'],
+    sea:['seasonings','id,name,unit,avg_cost,last_cost,stock,kelompok,active'],prod:['products','id,name,stock,type,avg_cost,last_cost,active'],
     acct:['cash_accounts','id,name,kind,balance'],ecat:['expense_categories','name,active']};
   await Promise.all(keys.map(async k=>{const [t,c]=map[k]; const {data}=k==='ecat'?await sb.from(t).select(c).order('name'):await selAllN(t,c); S3[k]=data||[];}));
 }
@@ -2625,7 +2663,7 @@ async function bulkRun(){
   openModal(`<h2 style="margin-bottom:8px">Hasil Persetujuan</h2>
    <div style="font-size:14px;margin-bottom:8px"><b style="color:var(--ok)">${ok} berhasil</b>${bad.length?` \u00b7 <b style="color:var(--danger)">${bad.length} gagal</b>`:''}</div>
    ${bad.length?`<div style="max-height:40vh;overflow:auto">${bad.map(b=>{const x=byId[b.id]||{};return `<div class="lrow"><div class="lmain"><div class="lname">${esc(x.desc||b.id)} <span class="pill" style="font-size:10px">${esc({purchase:'Pembelian',expense:'Pengeluaran',income:'Pendapatan'}[b.kind]||b.kind)}</span></div><div class="lmeta" style="color:var(--danger)">${esc(b.error||'')}</div></div><div class="lright"><div class="lprice">${rp(x.amount||0)}</div></div></div>`;}).join('')}</div><div style="font-size:12px;color:var(--muted);margin-top:6px">Yang gagal tetap berstatus Menunggu. Perbaiki datanya (mis. konversi bahan = 0) lalu coba lagi.</div>`:''}
-   <div class="modal-foot"><button class="btn" onclick="closeModal();go(CUR_PAGE)">Selesai</button></div>`);
+   <div class="modal-foot"><button class="btn" onclick="closeModal();goKeep()">Selesai</button></div>`);
 }
 
 
@@ -2703,43 +2741,136 @@ async function purApprove(id){ if(!confirm('Setujui pembelian ini? Stok & kas ak
 async function purReject(id){ if(!confirm('Tolak pembelian ini?'))return; const {error}=await sb.from('purchases').update({status:'rejected'}).eq('id',id); if(error){alert(error.message);return;} txLoad('purchase'); }
 
 /* ----- Stok Opname & Barang Rusak ----- */
+let OP={tab:'wait',pend:[],hist:[],sel:{},from:'',to:'',kind:'',st:'',q:''}, OPF=null;
+const opArr=t=>t==='raw'?S3.raw:t==='seasoning'?S3.sea:S3.prod;
+const opItem=(t,id)=>opArr(t).find(a=>a.id===id)||{};
+const opName=(t,id)=>opItem(t,id).name||'(item)';
+const opUnit=(t,id)=>{ const x=opItem(t,id); return t==='raw'?(x.unit_use||''):t==='seasoning'?(x.unit||''):'pcs'; };
+const opCost=(t,id)=>{ const x=opItem(t,id); return Number(x.avg_cost)>0?Number(x.avg_cost):Number(x.last_cost||0); };
+const opVal=o=>Number(o.diff)*(o.unit_cost!=null?Number(o.unit_cost):opCost(o.item_type,o.item_id));
+const opRp=v=>{ v=Math.round(v); return v===0?'Rp 0':`<span style="color:${v<0?'var(--danger)':'var(--ok)'}">${v<0?'−':'+'}${rp(Math.abs(v))}</span>`; };
+const opQ=v=>(Number(v)>0?'+':Number(v)<0?'−':'')+fmtn(Math.abs(Number(v)));
+const opKind=k=>k==='damage'?'Barang rusak':'Opname';
+const opErr=e=>/opname_|schema cache|does not exist/.test(e.message||'')?'Database belum diperbarui. Jalankan rilis25_stok_opname.sql dulu.':e.message;
+const opSum=a=>a.reduce((s,o)=>{ const v=opVal(o); if(v<0)s.min+=v; else s.plus+=v; s.net+=v; return s; },{min:0,plus:0,net:0});
 async function viewOpname(){
-  await s3load(['raw','sea','prod']);
-  document.getElementById('content').innerHTML=`<div class="pagehead"><h2>Stok Opname & Barang Rusak</h2>${isAdminUp()?'<button class="btn" onclick="opNew()">+ Opname / Rusak</button>':''}</div><div class="panel" id="op-tbl"><div class="empty">Memuat...</div></div>`;
-  const {data}=await sb.from('stock_opnames').select('*').order('created_at',{ascending:false}).limit(100);
-  const tbl=document.getElementById('op-tbl');
-  if(!data||!data.length){ tbl.innerHTML='<div class="empty">Belum ada opname.</div>'; return; }
-  tbl.innerHTML=`<table><thead><tr><th>Item</th><th>Jenis</th><th class="num">Sistem</th><th class="num">Fisik</th><th class="num">Selisih</th><th>Status</th><th></th></tr></thead><tbody>`+
-   data.map(o=>`<tr><td>${esc(opName(o.item_type,o.item_id))}</td><td>${o.kind==='damage'?'Rusak':'Opname'}</td><td class="num">${o.system_qty}</td><td class="num">${o.physical_qty}</td><td class="num">${o.diff}</td><td>${statusPill(o.status)}</td>
-     <td class="num">${(o.status==='pending'&&isMgr())?`<button class="btn sm" onclick="opApprove('${o.id}')">Setujui</button> <button class="btn danger sm" onclick="opReject('${o.id}')">Tolak</button>`:''}</td></tr>`).join('')+'</tbody></table>';
+  const el=document.getElementById('content'); el.innerHTML='<div class="empty">Memuat...</div>';
+  if(!OP.from){ const d=new Date(bkTodayISO()+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()-30); OP.from=d.toISOString().slice(0,10); OP.to=bkTodayISO(); }
+  const [,,p]=await Promise.all([s3load(['raw','sea','prod']),s3users(),selAll('stock_opnames','*',q=>q.eq('status','pending')),OP.tab==='hist'?opHistLoad():null]);
+  if(CUR_PAGE!=='opname')return;
+  if(p.error){ el.innerHTML='<div class="empty">Gagal memuat: '+esc(p.error.message)+'</div>'; return; }
+  OP.pend=p.data.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||opName(a.item_type,a.item_id).localeCompare(opName(b.item_type,b.item_id)));
+  const ids=new Set(OP.pend.map(o=>o.id)); Object.keys(OP.sel).forEach(k=>{ if(!ids.has(k))delete OP.sel[k]; });
+  opRender();
 }
-function opName(t,id){const arr=t==='raw'?S3.raw:t==='seasoning'?S3.sea:S3.prod;const x=arr.find(a=>a.id===id);return x?x.name:'(item)';}
-function opCurStock(t,id){const arr=t==='raw'?S3.raw:t==='seasoning'?S3.sea:S3.prod;const x=arr.find(a=>a.id===id);return x?Number(x.stock):0;}
-function opNew(){ openModal('<div id="op-body"></div>'); renderOpModal('raw'); }
-function renderOpModal(type){
-  const arr=actv(type==='raw'?S3.raw:type==='seasoning'?S3.sea:S3.prod);
-  document.getElementById('op-body').innerHTML=`<h2 style="margin-bottom:12px">Opname / Barang Rusak</h2>
-   <div class="grid2">${field('Jenis item',`<select id="op_type" onchange="renderOpModal(this.value)"><option value="raw" ${type==='raw'?'selected':''}>Bahan Baku</option><option value="seasoning" ${type==='seasoning'?'selected':''}>Bumbu</option><option value="product" ${type==='product'?'selected':''}>Produk (Jadi)</option></select>`)}
-   ${field('Item',`<select data-ss id="op_item" onchange="opSetSystem()">${arr.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`)}
-   ${field('Stok sistem',`<input id="op_sys" readonly>`)}
-   ${field('Stok fisik (sebenarnya)',`<input id="op_phys" type="text" inputmode="decimal">`)}
-   ${field('Kategori',`<select id="op_kind"><option value="opname">Opname (penyesuaian)</option><option value="damage">Barang rusak</option></select>`)}</div>
-   <div id="op-msg" class="msg"></div>
-   <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Batal</button><button class="btn" onclick="opSave()">Simpan (minta otorisasi)</button></div>`;
-  opSetSystem();
+function opRender(){
+  const el=document.getElementById('content');
+  el.innerHTML=`<div class="pagehead"><h2>Stok Opname & Barang Rusak</h2>${isAdminUp()?'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="opNew(\'damage\')">+ Barang rusak</button><button class="btn" onclick="opNew(\'opname\')">+ Stok opname</button></div>':''}</div>
+   <div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn ${OP.tab==='wait'?'':'sec'} sm" onclick="opTab('wait')">Menunggu persetujuan (${OP.pend.length})</button><button class="btn ${OP.tab==='hist'?'':'sec'} sm" onclick="opTab('hist')">Riwayat</button></div>
+   <div id="op-box"></div>`;
+  if(OP.tab==='wait')opWait(); else opHist();
 }
-function opSetSystem(){const t=document.getElementById('op_type').value,id=document.getElementById('op_item').value;document.getElementById('op_sys').value=opCurStock(t,id);}
+async function opTab(t){ OP.tab=t; if(t==='hist'){ document.getElementById('op-box').innerHTML='<div class="empty">Memuat...</div>'; await opHistLoad(); } if(CUR_PAGE==='opname')opRender(); }
+function opWait(){
+  const box=document.getElementById('op-box'), A=OP.pend, can=isMgr(); if(!A.length){ box.innerHTML='<div class="panel"><div class="empty">Tidak ada opname yang menunggu persetujuan.</div></div>'; return; }
+  const g={}; A.forEach(o=>(g[o.op_no||'Tanpa nomor']=g[o.op_no||'Tanpa nomor']||[]).push(o)); OP.grp=Object.keys(g).map(k=>g[k].map(o=>o.id));
+  box.innerHTML=(can?`<div class="panel" style="padding:12px 14px;margin-bottom:12px;position:sticky;top:0;z-index:5" id="op-bar"></div>`:'<p style="font-size:13px;color:var(--muted)">Menunggu keputusan manager atau owner.</p>')+
+   Object.keys(g).map((k,i)=>{ const s=opSum(g[k]), o=g[k][0]; return `<div class="panel" style="margin-bottom:12px"><label style="display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);margin:0;cursor:${can?'pointer':'default'}">${can?`<input type="checkbox" style="width:20px;height:20px;flex:none" data-g="${i}" onchange="opPickG(${i},this.checked)">`:''}<span style="flex:1;min-width:0"><b>${esc(k)}</b> <span class="pill" style="font-size:10px">${opKind(o.kind)}</span><br><span style="font-size:12px;color:var(--muted);font-weight:400">${avWhen(o.created_at)}${o.created_by?' · oleh '+esc(uname(o.created_by)):''} · ${g[k].length} item</span></span><b style="white-space:nowrap">${opRp(s.net)}</b></label>
+    ${g[k].map(o=>{ const u=esc(opUnit(o.item_type,o.item_id)), c=o.unit_cost!=null?Number(o.unit_cost):opCost(o.item_type,o.item_id); return `<label class="lrow" style="margin:0;gap:10px;align-items:center;font-weight:400;cursor:${can?'pointer':'default'}">${can?`<input type="checkbox" style="width:20px;height:20px;flex:none" data-o="${o.id}" onchange="opPick('${o.id}',this.checked)">`:''}<div class="lmain"><div class="lname">${esc(opName(o.item_type,o.item_id))}${c>0?'':' <span class="wpill" style="background:#fcefe2;color:#9a5b1e">Harga kosong</span>'}</div><div class="lmeta">sistem ${fmtn(o.system_qty)} → fisik ${fmtn(o.physical_qty)} ${u} · ${rp(c)}/${u}${o.note?' · '+esc(o.note):''}</div></div><div class="lright"><div class="lprice">${opRp(opVal(o))}</div><div style="font-size:12px;color:var(--muted)">${opQ(o.diff)} ${u}</div></div></label>`; }).join('')}</div>`; }).join('');
+  opBar();
+}
+function opBar(){
+  document.querySelectorAll('[data-o]').forEach(e=>{ e.checked=!!OP.sel[e.dataset.o]; });
+  document.querySelectorAll('[data-g]').forEach(e=>{ const a=OP.grp[e.dataset.g], n=a.filter(x=>OP.sel[x]).length; e.checked=n===a.length; e.indeterminate=n>0&&n<a.length; });
+  const b=document.getElementById('op-bar'); if(!b)return; const S=OP.pend.filter(o=>OP.sel[o.id]), s=opSum(S), all=S.length===OP.pend.length;
+  b.innerHTML=`<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><label style="display:flex;gap:8px;align-items:center;margin:0;cursor:pointer"><input type="checkbox" style="width:20px;height:20px" ${all?'checked':''} onchange="opAll(this.checked)"><b>${S.length?S.length+' dipilih':'Pilih semua'}</b></label>${S.length?`<div style="font-size:12.5px;margin-top:5px">Kurang ${opRp(s.min)} · Lebih ${opRp(s.plus)} · <b>Bersih ${opRp(s.net)}</b></div>`:''}</div>
+   <div style="display:flex;gap:8px"><button class="btn danger sm" ${S.length?'':'disabled'} onclick="busyRun(()=>opDecide(false))">Tolak</button><button class="btn sm" ${S.length?'':'disabled'} onclick="busyRun(()=>opDecide(true))">Setujui ${S.length||''}</button></div></div>`;
+}
+function opPick(id,v){ if(v)OP.sel[id]=1; else delete OP.sel[id]; opBar(); }
+function opPickG(i,v){ OP.grp[i].forEach(id=>{ if(v)OP.sel[id]=1; else delete OP.sel[id]; }); opBar(); }
+function opAll(v){ OP.sel={}; if(v)OP.pend.forEach(o=>OP.sel[o.id]=1); opBar(); }
+async function opDecide(ok){
+  const S=OP.pend.filter(o=>OP.sel[o.id]); if(!S.length)return; const s=opSum(S), sg=Math.round(s.net);
+  if(!confirm(ok?`Setujui ${S.length} item?\nNilai penyesuaian bersih: ${sg<0?'−':'+'}${rp(Math.abs(sg))}.\nStok disesuaikan sebesar selisihnya.`:`Tolak ${S.length} item? Stok tidak berubah.`))return;
+  const {data,error}=await sb.rpc('opname_decide',{p_ids:S.map(o=>o.id),p_approve:ok}); if(error){ alert('Gagal: '+opErr(error)); return; }
+  OP.sel={}; const bad=(data||[]).filter(x=>!x.ok); await viewOpname();
+  if(bad.length)alert(((data||[]).length-bad.length)+' item berhasil, '+bad.length+' gagal:\n'+bad.slice(0,12).map(x=>'• '+x.name+': '+x.msg).join('\n')+(bad.length>12?'\n... dan '+(bad.length-12)+' lainnya':''));
+}
+/* riwayat */
+async function opHistLoad(){ const nx=new Date(OP.to+'T00:00:00Z'); nx.setUTCDate(nx.getUTCDate()+1); const r=await selAll('stock_opnames','*',q=>q.gte('created_at',OP.from+'T00:00:00+07:00').lt('created_at',nx.toISOString().slice(0,10)+'T00:00:00+07:00')); OP.herr=r.error?r.error.message:''; OP.hist=r.data||[]; }
+async function opHistGo(){ const f=document.getElementById('oh_from').value, t=document.getElementById('oh_to').value; if(!f||!t||f>t){ alert('Periksa tanggalnya.'); return; } OP.from=f; OP.to=t; document.getElementById('oh-list').innerHTML='<div class="empty">Memuat...</div>'; await opHistLoad(); if(document.getElementById('oh-list'))opHistList(); }
+function opHist(){
+  const s=(k,v,l)=>`<option value="${v}" ${OP[k]===v?'selected':''}>${l}</option>`;
+  document.getElementById('op-box').innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><input type="date" id="oh_from" style="width:auto" value="${OP.from}" onchange="opHistGo()"><span style="color:var(--muted)">s/d</span><input type="date" id="oh_to" style="width:auto" value="${OP.to}" onchange="opHistGo()">
+   <select style="width:auto" onchange="OP.kind=this.value;opHistList()">${s('kind','','Semua jenis')}${s('kind','opname','Opname')}${s('kind','damage','Barang rusak')}</select>
+   <select style="width:auto" onchange="OP.st=this.value;opHistList()">${s('st','','Semua status')}${s('st','approved','Disetujui')}${s('st','rejected','Ditolak')}${s('st','pending','Menunggu')}</select>
+   <input placeholder="Cari nomor atau nama item..." style="flex:1;min-width:150px" value="${esc(OP.q)}" oninput="OP.q=this.value;opHistList()"></div><div id="oh-list"></div>`;
+  opHistList();
+}
+function opHistList(){
+  const box=document.getElementById('oh-list'); if(!box)return; if(OP.herr){ box.innerHTML='<div class="empty">Gagal memuat: '+esc(OP.herr)+'</div>'; return; }
+  const A=OP.hist.filter(o=>(!OP.kind||o.kind===OP.kind)&&(!OP.st||o.status===OP.st)&&tokMatch(OP.q,o.op_no,opName(o.item_type,o.item_id)));
+  const g={}; A.forEach(o=>(g[o.op_no||'Tanpa nomor']=g[o.op_no||'Tanpa nomor']||[]).push(o)); const ks=Object.keys(g).sort((a,b)=>String(g[b][0].created_at).localeCompare(String(g[a][0].created_at)));
+  OP.hg=ks.map(k=>({no:k,rows:g[k]})); const ap=opSum(A.filter(o=>o.status==='approved'));
+  box.innerHTML=`<div class="cards" style="margin-bottom:12px">${[['Kekurangan & rusak (disetujui)',opRp(ap.min)],['Kelebihan (disetujui)',opRp(ap.plus)],['Nilai bersih',opRp(ap.net)]].map(([l,v])=>`<div class="stat"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('')}</div>`+
+   (ks.length?'<div class="panel">'+OP.hg.map((x,i)=>{ const r=x.rows, o=r[0], n=k=>r.filter(y=>y.status===k).length, s=opSum(r.filter(y=>y.status!=='rejected')); return `<div class="lrow" style="cursor:pointer" onclick="opDetail(${i})"><div class="lmain"><div class="lname">${esc(x.no)} <span class="pill" style="font-size:10px">${opKind(o.kind)}</span></div><div class="lmeta">${avWhen(o.created_at)}${o.created_by?' · oleh '+esc(uname(o.created_by)):''} · ${r.length} item · ${[['approved','disetujui'],['rejected','ditolak'],['pending','menunggu']].filter(z=>n(z[0])).map(z=>n(z[0])+' '+z[1]).join(', ')}</div></div><div class="lright"><div class="lprice">${opRp(s.net)}</div><div style="font-size:12px;color:var(--teal)">Lihat rincian</div></div></div>`; }).join('')+'</div>':'<div class="panel"><div class="empty">Tidak ada opname pada periode dan filter ini.</div></div>');
+}
+function opDetail(i){
+  const x=OP.hg[i]; if(!x)return; const r=x.rows.slice().sort((a,b)=>opName(a.item_type,a.item_id).localeCompare(opName(b.item_type,b.item_id))), o=r[0], s=opSum(r.filter(y=>y.status!=='rejected'));
+  openModal(`<h2 style="margin-bottom:6px">${esc(x.no)} — ${opKind(o.kind)}</h2><div style="font-size:13px;color:var(--muted);margin-bottom:10px">${new Date(o.created_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}${o.created_by?' · dihitung oleh '+esc(uname(o.created_by)):''}</div>
+   ${r.map(o=>{ const u=esc(opUnit(o.item_type,o.item_id)); return `<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line)"><div style="min-width:0"><b>${esc(opName(o.item_type,o.item_id))}</b> ${statusPill(o.status)}<div style="font-size:12px;color:var(--muted)">sistem ${fmtn(o.system_qty)} → fisik ${fmtn(o.physical_qty)} ${u} · ${rp(o.unit_cost)}/${u}${o.note?'<br>'+esc(o.note):''}${o.approved_by?'<br>diputuskan '+esc(uname(o.approved_by))+(o.decided_at?', '+avWhen(o.decided_at):''):''}</div></div><div style="text-align:right;white-space:nowrap"><b>${opRp(opVal(o))}</b><div style="font-size:12px;color:var(--muted)">${opQ(o.diff)} ${u}</div></div></div>`; }).join('')}
+   <div style="border-top:2px solid var(--line);padding-top:10px;font-size:14px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Kurang ${opRp(s.min)} · Lebih ${opRp(s.plus)}</span><b>Bersih ${opRp(s.net)}</b></div>
+   <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button></div>`);
+}
+/* lembar hitung: banyak item sekaligus, draf tersimpan di perangkat */
+const opDK=k=>'op_draft_'+ME.id+'_'+k;
+function opDraft(){ try{ if(Object.keys(OPF.v).length)localStorage.setItem(opDK(OPF.kind),JSON.stringify({req:OPF.req,v:OPF.v})); else localStorage.removeItem(opDK(OPF.kind)); }catch(e){} }
+async function opNew(kind){
+  let d=null; try{ d=JSON.parse(localStorage.getItem(opDK(kind))||'null'); }catch(e){}
+  OPF={kind,type:'raw',q:'',only:false,req:(d&&d.req)||posUUID(),v:(d&&d.v)||{}};
+  const dm=kind==='damage', n=Object.keys(OPF.v).length;
+  openModal(`<h2 style="margin-bottom:4px">${dm?'Catat Barang Rusak':'Stok Opname'}</h2><p style="margin:0 0 10px;font-size:13px;color:var(--muted)">${dm?'Isi <b>jumlah yang rusak</b> dan penyebabnya.':'Isi <b>jumlah fisik sebenarnya</b>. Item yang dikosongkan tidak ikut dicatat.'}${n?' <b style="color:#9a5b1e">Melanjutkan '+n+' isian yang belum disimpan.</b>':''}</p>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="of_type" style="width:auto" onchange="OPF.type=this.value;opSheet()"><option value="raw">Bahan Baku</option><option value="seasoning">Bumbu</option><option value="product">Produk Jadi</option></select><input id="of_q" placeholder="Cari nama item..." style="flex:1;min-width:130px" oninput="OPF.q=this.value;opSheet()"></div>
+   <label style="display:flex;gap:7px;align-items:center;font-size:13px;margin:8px 0;font-weight:400"><input type="checkbox" style="width:auto" onchange="OPF.only=this.checked;opSheet()">Tampilkan yang sudah diisi saja</label>
+   <div id="of_list" style="max-height:44vh;overflow:auto;border:1px solid var(--line);border-radius:10px"></div><div id="of_sum" style="margin-top:10px;font-size:13.5px"></div><div id="op-msg" class="msg"></div>
+   <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Tutup</button><button class="btn" id="of_go" onclick="busyRun(opSave)">Simpan</button></div>`);
+  opSheet(); await s3load(['raw','sea','prod']); if(document.getElementById('of_list'))opSheet();
+}
+const opRowDiff=(k,x)=>{ const q=pnum(x.s); return x.s===''||isNaN(q)?null:(OPF.kind==='damage'?-q:Math.round((q-Number(x.sys))*1000)/1000); };
+function opRowInfo(k){ const [t,id]=k.split('|'), x=OPF.v[k], u=esc(opUnit(t,id)); if(!x)return `stok sistem ${fmtn(opItem(t,id).stock)} ${u}`; const d=opRowDiff(k,x); return `stok sistem ${fmtn(x.sys)} ${u}`+(d==null?' · <b style="color:var(--danger)">angka tidak terbaca</b>':` · selisih ${opQ(d)} · <b>${opRp(d*opCost(t,id))}</b>`); }
+function opSheet(){
+  const L=document.getElementById('of_list'); if(!L)return; const pend=new Set(OP.pend.map(o=>o.item_type+'|'+o.item_id));
+  let a=[]; (OPF.only?['raw','seasoning','product']:[OPF.type]).forEach(t=>actv(opArr(t)).filter(x=>t!=='product'||x.type==='Jadi').forEach(x=>a.push([t+'|'+x.id,x.name])));
+  a=a.filter(([k,n])=>(!OPF.only||OPF.v[k])&&tokMatch(OPF.q,n));
+  L.innerHTML=a.map(([k,n])=>{ const x=OPF.v[k]||{}, w=pend.has(k); return `<div style="padding:9px 12px;border-bottom:1px solid var(--line)"><div style="display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(n)}</div><div data-i="${k}" style="font-size:12px;color:var(--muted)">${w?'<span style="color:#9a5b1e">masih menunggu persetujuan</span>':opRowInfo(k)}</div></div><input type="text" inputmode="decimal" data-k="${k}" aria-label="${OPF.kind==='damage'?'Jumlah rusak':'Stok fisik'} ${esc(n)}" placeholder="${OPF.kind==='damage'?'rusak':'fisik'}" value="${esc(x.s||'')}" ${w?'disabled':''} oninput="opType(this)" onchange="opType(this)" style="width:96px;text-align:right"></div>
+    <input type="text" data-n="${k}" maxlength="200" placeholder="${OPF.kind==='damage'?'Penyebab (wajib), mis. busuk, pecah':'Catatan (opsional)'}" value="${esc(x.n||'')}" oninput="if(OPF.v['${k}']){OPF.v['${k}'].n=this.value;opDraft();}" style="margin-top:6px;${OPF.v[k]?'':'display:none'}"></div>`; }).join('')||'<div class="empty">Tidak ada item yang cocok.</div>';
+  opSheetSum();
+}
+/* stok sistem dikunci pada saat angka pertama diketik, jadi penjualan sesudahnya tidak dianggap selisih */
+function opType(el){
+  const k=el.dataset.k, [t,id]=k.split('|'), s=el.value.trim();
+  if(s===''){ delete OPF.v[k]; } else if(OPF.v[k]){ OPF.v[k].s=s; } else {
+    const x=OPF.v[k]={s,sys:Number(opItem(t,id).stock||0),n:''}, F=OPF, tb=t==='raw'?'raw_materials':t==='seasoning'?'seasonings':'products';
+    sb.from(tb).select('stock').eq('id',id).single().then(r=>{ if(r.data&&F.v[k]===x){ x.sys=Number(r.data.stock); opItem(t,id).stock=x.sys; if(OPF===F){ opDraft(); opRowUp(k); } } }); }
+  opDraft(); opRowUp(k);
+}
+function opRowUp(k){ const i=document.querySelector(`[data-i="${k}"]`), n=document.querySelector(`[data-n="${k}"]`); if(i)i.innerHTML=opRowInfo(k); if(n){ n.style.display=OPF.v[k]?'':'none'; if(!OPF.v[k])n.value=''; } opSheetSum(); }
+function opSheetSum(){
+  const e=document.getElementById('of_sum'), ks=Object.keys(OPF.v), s=opSum(ks.map(k=>{ const [t,id]=k.split('|'); return {diff:opRowDiff(k,OPF.v[k])||0,unit_cost:opCost(t,id)}; })); if(!e)return;
+  e.innerHTML=ks.length?`<b>${ks.length} item diisi</b> · Kurang ${opRp(s.min)}${OPF.kind==='damage'?'':' · Lebih '+opRp(s.plus)+' · <b>Bersih '+opRp(s.net)+'</b>'} · <a href="#" onclick="if(confirm('Kosongkan semua isian?')){OPF.v={};opDraft();opSheet();}return false">kosongkan</a>`:'<span style="color:var(--muted)">Belum ada item yang diisi.</span>';
+  const g=document.getElementById('of_go'); g.disabled=!ks.length; g.textContent=ks.length?'Simpan '+ks.length+' item':'Simpan';
+}
 async function opSave(){
-  const t=document.getElementById('op_type').value,id=document.getElementById('op_item').value;
-  if(!id){ msg('op-msg','Pilih item.','err'); return; }
-  if(document.getElementById('op_phys').value===''){ msg('op-msg','Isi stok fisik.','err'); return; }
-  msg('op-msg','Menyimpan...','');
-  const {error}=await sb.from('stock_opnames').insert({item_type:t,item_id:id,system_qty:opCurStock(t,id),physical_qty:qnum(document.getElementById('op_phys').value),kind:document.getElementById('op_kind').value});
-  if(error){ msg('op-msg','Gagal: '+error.message,'err'); return; }
-  closeModal(); viewOpname();
+  const items=[]; for(const k of Object.keys(OPF.v)){ const [type,id]=k.split('|'), x=OPF.v[k], q=pnum(x.s), nm=opName(type,id);
+    if(isNaN(q)||q<0){ msg('op-msg','Angka '+nm+' tidak terbaca. Contoh: 1500 atau 2,5.','err'); return; }
+    if(OPF.kind==='damage'&&!(q>0)){ msg('op-msg','Jumlah rusak '+nm+' harus lebih dari 0.','err'); return; }
+    if(OPF.kind==='damage'&&(x.n||'').trim().length<3){ msg('op-msg','Isi penyebab rusak untuk '+nm+'.','err'); return; }
+    items.push({type,id,system:x.sys,qty:q,note:x.n||''}); }
+  if(!items.length)return; msg('op-msg','Menyimpan...','');
+  const {data,error}=await sb.rpc('opname_submit',{p_kind:OPF.kind,p_items:items,p_req:OPF.req});
+  if(error){ msg('op-msg','Belum tersimpan. '+opErr(error),'err'); return; }
+  OPF.v={}; opDraft(); closeModal(); OP.tab='wait'; await viewOpname(); alert(items.length+' item tersimpan dengan nomor '+data.op_no+'. Stok berubah setelah disetujui manager atau owner.');
 }
-async function opApprove(id){ if(!confirm('Setujui? Stok disesuaikan ke angka fisik.'))return; const {error}=await sb.rpc('approve_opname',{p_id:id}); if(error){alert('Gagal: '+error.message);return;} await s3load(['raw','sea','prod']); viewOpname(); }
-async function opReject(id){ const {error}=await sb.from('stock_opnames').update({status:'rejected'}).eq('id',id); if(error){alert(error.message);return;} viewOpname(); }
 
 /* ----- Kas ----- */
 async function viewCash(){
@@ -3827,13 +3958,14 @@ async function loadPending(){
     const T=[['purchases','Pembelian'],['expenses','Pengeluaran'],['other_incomes','Pendapatan Lain']];
     const R=await Promise.all(T.map(t=>sb.from(t[0]).select('occurred_at').eq('status','requested').order('occurred_at').limit(1000)));
     let ownerN=0; if(ME.role==='owner'){ const [a,b]=await Promise.all([sb.from('owner_requests').select('id',{count:'exact',head:true}).eq('status','pending'),sb.from('void_requests').select('id',{count:'exact',head:true}).eq('status','pending').eq('needs_owner',true)]); ownerN=(a.count||0)+(b.count||0); }
-    const parts=[]; let oldest=null;
+    const parts=[]; let oldest=null; const opn=(await sb.from('stock_opnames').select('id',{count:'exact',head:true}).eq('status','pending')).count||0;
     R.forEach((r,i)=>{ const d=r.data||[]; if(d.length){ parts.push(d.length+' '+T[i][1].toLowerCase()); const o=d[0].occurred_at; if(!oldest||o<oldest)oldest=o; } });
-    if(!parts.length&&!ownerN){ box.innerHTML=''; return; }
+    if(!parts.length&&!ownerN&&!opn){ box.innerHTML=''; return; }
     const age=oldest?Math.floor((Date.now()-new Date(String(oldest).slice(0,10)+'T00:00:00').getTime())/864e5):0;
     box.innerHTML=`<div class="panel" style="padding:12px 14px;margin-bottom:16px;border-left:4px solid ${age>=3?'var(--danger)':'#e0a000'}">
       ${parts.length?`<div style="font-weight:600;margin-bottom:4px">Menunggu persetujuan: ${parts.join(' \u00b7 ')}</div><div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tertua: ${esc(String(oldest).slice(0,10))} (${age} hari lalu). Selama belum disetujui, stok, harga, kas & laporan belum terupdate.</div><button class="btn sm" onclick="bulkOpen()">Buka Persetujuan Massal</button>`:''}
-      ${ownerN?`<div style="font-weight:600;margin-top:${parts.length?10:0}px">${ownerN} permintaan menunggu keputusan owner</div><button class="btn sm" style="margin-top:6px" onclick="go('ownerreq')">Buka Persetujuan Owner</button>`:''}</div>`;
+      ${opn?`<div style="font-weight:600;margin-top:${parts.length?10:0}px">${opn} item stok opname menunggu persetujuan</div><button class="btn sm" style="margin-top:6px" onclick="OP.tab='wait';go('opname')">Buka Stok Opname</button>`:''}
+      ${ownerN?`<div style="font-weight:600;margin-top:${parts.length||opn?10:0}px">${ownerN} permintaan menunggu keputusan owner</div><button class="btn sm" style="margin-top:6px" onclick="go('ownerreq')">Buka Persetujuan Owner</button>`:''}</div>`;
   }catch(e){ box.innerHTML=''; }
 }
 async function loadVoidReq(){
@@ -4378,6 +4510,8 @@ try{ if(screen.orientation&&screen.orientation.lock){ screen.orientation.lock('p
   try{ if(screen.orientation&&screen.orientation.addEventListener) screen.orientation.addEventListener('change',upd); }catch(e){}
   upd();
 })();
+['viewDashboard', 'viewAvail', 'viewStock', 'viewHpp', 'viewPurchase', 'viewExpense', 'viewIncome', 'viewOpname', 'viewCash', 'viewCashHist', 'viewBooking', 'viewSaleCat', 'viewShift', 'viewSetoran', 'viewOwnerReq', 'viewExpCat', 'viewVoucher'].forEach(keepWrap);
+
 if(window.supabase){ boot(); }
 else {
   document.body.innerHTML='<div style="font-family:system-ui,-apple-system,sans-serif;max-width:380px;margin:16vh auto 0;text-align:center;padding:24px;color:#1f2421">'
